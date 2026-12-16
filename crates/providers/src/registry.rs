@@ -41,7 +41,9 @@ impl ProviderRegistry {
             online: self.online,
         };
 
-        let wua_provider = match WuaProvider::fetch_pending_drivers(self.online) {
+        // Always query WUA's local cache (online=false) to avoid 30-90s full Windows Update
+        // service stalls; online vendor/catalog queries run directly with bounded 10s timeouts.
+        let wua_provider = match WuaProvider::fetch_pending_drivers(false) {
             Ok(entries) => WuaProvider::with_cached_entries(entries),
             Err(e) => {
                 warnings.push(format!("Windows Update Agent query skipped: {e}"));

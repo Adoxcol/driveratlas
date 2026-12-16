@@ -1,9 +1,14 @@
 use clap::{Parser, Subcommand};
+use driveratlas_core::{ProviderId, RecommendationChannel};
+use driveratlas_providers::downloader::{DownloadRequest, default_downloads_dir, download_and_verify};
+use driveratlas_providers::registry::ProviderRegistry;
 use driveratlas_storage::{LocalStore, default_db_path};
 use driveratlas_win_hw::{
     HardwareScanner, ScanOptions, WindowsHardwareScanner, collect_system_info,
     current_process_working_set_bytes,
 };
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 
 #[derive(Parser)]
 #[command(
@@ -44,6 +49,36 @@ enum Commands {
     Bench {
         #[arg(long, default_value_t = 5)]
         iterations: usize,
+    },
+    /// Discover compatible driver updates from WUA and official vendor providers
+    Check {
+        /// Filter by device name, class, or hardware ID substring
+        #[arg(long)]
+        device: Option<String>,
+        /// Offline mode: query only local WUA cache without online HTTP calls
+        #[arg(long)]
+        offline: bool,
+        /// Recommendation channel (Stable, Gaming, Latest, Security, Custom)
+        #[arg(long, default_value = "Stable")]
+        channel: String,
+        /// Output comparison results as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Download a driver package from an allowlisted official URL and verify SHA-256 + Authenticode
+    Download {
+        /// Provider slug (nvidia, intel, ms-catalog, dell, lenovo)
+        #[arg(long)]
+        provider: String,
+        /// Official HTTPS download URL
+        #[arg(long)]
+        url: String,
+        /// Optional expected SHA-256 hex digest
+        #[arg(long)]
+        sha256: Option<String>,
+        /// Optional target directory (defaults to %LOCALAPPDATA%\DriverAtlas\downloads)
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
 }
 
@@ -230,6 +265,129 @@ fn main() {
             println!("Devices enumerated: {last_count}");
             println!("Scan min / median / max: {min} ms / {median} ms / {max} ms");
             println!("Process Private Usage:   {private_mb}");
+        }
+        Commands::Check {
+            device,
+            offline,
+            channel,
+            json,
+        } => {
+            let scanner = WindowsHardwareScanner;
+            let report = match scanner.scan(ScanOptions::default()) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("Scan failed: {e}");
+                    std::process::exit(1);
+                }
+            };
+            let rec_channel = RecommendationChannel::from_label(&channel);
+            let registry = ProviderRegistry::new(!offline);
+            let discovery = registry.check_scan(&report, rec_channel, device.as_deref());
+
+            if json {
+                match serde_json::to_string_pretty(&discovery.comparisons) {
+                    Ok(out) => println!("{out}"),
+                    Err(e) => {
+                        eprintln!("JSON serialization error: {e}");
+                        std::process::exit(1);
+                    }
+                }
+            } else {
+                for w in &discovery.warnings {
+                    eprintln!("Warning: {w}");
+                }
+                println!(
+                    "{:<40} {:<20} {:<18} {:<18} {:<22} {}",
+                    "DEVICE", "INSTALLED", "RECOMMENDED", "LATEST", "PROVIDER", "STATUS"
+                );
+                println!("{}", "-".repeat(134));
+                for cmp in &discovery.comparisons {
+                    let dev = truncate(&cmp.device_name, 38);
+                    let inst = cmp
+                        .installed_version
+                        .map(|v| v.to_string())
+                        .unwrap_or_else(|| "—".to_string());
+                    let rec = cmp
+                        .recommended_candidate
+                        .as_ref()
+                        .map(|c| c.version_raw.clone())
+                        .unwrap_or_else(|| "—".to_string());
+                    let latest = cmp
+                        .latest_candidate
+                        .as_ref()
+                        .map(|c| c.version_raw.clone())
+                        .unwrap_or_else(|| "—".to_string());
+                    let prov = cmp
+                        .recommended_candidate
+                        .as_ref()
+                        .map(|c| c.provider.label().to_string())
+                        .unwrap_or_else(|| "—".to_string());
+                    println!(
+                        "{:<40} {:<20} {:<18} {:<18} {:<22} {}",
+                        dev,
+                        truncate(&inst, 18),
+                        truncate(&rec, 16),
+                        truncate(&latest, 16),
+                        truncate(&prov, 20),
+                        cmp.state.label()
+                    );
+                }
+            }
+        }
+        Commands::Download {
+            provider,
+            url,
+            sha256,
+            out,
+        } => {
+            let provider_id = match provider.trim().to_ascii_lowercase().as_str() {
+                "nvidia" => ProviderId::Nvidia,
+                "intel" => ProviderId::Intel,
+                "ms-catalog" | "microsoft" | "catalog" => ProviderId::MicrosoftCatalog,
+                "wua" => ProviderId::MicrosoftWua,
+                "dell" => ProviderId::Dell,
+                "lenovo" => ProviderId::Lenovo,
+                other => {
+                    eprintln!("Unknown provider '{other}'. Use: nvidia, intel, ms-catalog, dell, lenovo");
+                    std::process::exit(1);
+                }
+            };
+
+            let req = DownloadRequest {
+                provider: provider_id,
+                url,
+                target_dir: out.unwrap_or_else(default_downloads_dir),
+                filename_override: None,
+                expected_sha256: sha256,
+            };
+            let cancel = AtomicBool::new(false);
+            match download_and_verify(&req, &cancel, |p| {
+                if let Some(total) = p.total_bytes {
+                    eprint!("\rDownloaded {} / {} bytes", p.bytes_downloaded, total);
+                } else {
+                    eprint!("\rDownloaded {} bytes", p.bytes_downloaded);
+                }
+            }) {
+                Ok(res) => {
+                    eprintln!();
+                    println!("Saved to:    {}", res.file_path.display());
+                    println!("Bytes:       {}", res.bytes_written);
+                    println!("SHA-256:     {}", res.sha256_hex);
+                    println!(
+                        "SHA Verify:  {}",
+                        match res.sha256_verified {
+                            Some(true) => "MATCHED",
+                            Some(false) => "MISMATCH",
+                            None => "Not provided (computed only)",
+                        }
+                    );
+                    println!("Signature:   {}", res.signature_status.label());
+                }
+                Err(e) => {
+                    eprintln!("\nDownload/verification failed: {e}");
+                    std::process::exit(1);
+                }
+            }
         }
     }
 }
