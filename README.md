@@ -4,14 +4,15 @@
 
 DriverAtlas is an open-source, lightweight, native Rust Windows driver manager designed to detect hardware natively via Windows APIs, inspect installed drivers, and (in upcoming phases) surface community-verified driver stability, security, and hardware-specific compatibility recommendations.
 
-## Status: Phase 1 — Native Rust MVP
+## Status: Phase 2 — Verified Driver Discovery & Downloads
 
-Implemented in Phase 1:
-- **Native Windows Hardware & Driver Engine (`driveratlas-win-hw`)**: Enumerates present devices via `CfgMgr32` (`CM_Get_Device_ID_ListW`, `CM_Get_DevNode_PropertyW`), reads SMBIOS OEM/motherboard identity via `GetSystemFirmwareTable`, inspects Windows build & HVCI state, classifies Inbox vs. OEM DCH vs. Generic DCH packages, and checks driver catalog/Authenticode signing status.
-- **Core Domain & Matching (`driveratlas-core`)**: 4-part Windows `DriverVersion` parsing/comparison/vendor formatting, PCI/USB/HDAUDIO/ACPI Hardware ID parser, and PnP hardware/compatible ID rank matching.
+Implemented in Phases 1 & 2:
+- **Native Windows Hardware & Driver Engine (`driveratlas-win-hw`)**: Enumerates present devices via `CfgMgr32` (`CM_Get_Device_ID_ListW`, `CM_Get_DevNode_PropertyW`), reads SMBIOS OEM/motherboard identity via `GetSystemFirmwareTable`, inspects Windows build & HVCI state, classifies Inbox vs. OEM DCH vs. Generic DCH packages, and checks driver catalog/Authenticode signing status via `WinVerifyTrust`.
+- **Core Domain & Matching (`driveratlas-core`)**: 4-part Windows `DriverVersion` parsing/comparison/vendor formatting, PCI/USB/HDAUDIO/ACPI Hardware ID parser, PnP hardware/compatible ID rank matching, and `evaluate_device_candidates` comparison logic.
+- **Provider Discovery & Verified Downloader (`driveratlas-providers`)**: Native Windows Update Agent (WUA) COM provider, Microsoft Update Catalog, NVIDIA, and Intel providers with strict HTTPS domain allowlisting, 64 KB chunked streaming to `.part` files, SHA-256 verification, cancellation cleanup, and Authenticode checks.
 - **Local SQLite Cache (`driveratlas-storage`)**: WAL-mode SQLite persistence for scan snapshots and preferences.
-- **CLI (`driveratlas-cli`)**: `scan`, `info`, `history`, and `bench` commands.
-- **Native Desktop GUI (`driveratlas-desktop`)**: Slint Material Theme UI (Light & Dark) with software-renderer fallback (works even on Microsoft Basic Display Adapter).
+- **CLI (`driveratlas-cli`)**: `scan`, `info`, `history`, `bench`, `check`, and `download` commands.
+- **Native Desktop GUI (`driveratlas-desktop`)**: Slint Material Theme UI (Light & Dark) with software-renderer fallback, Master-Detail hardware inspector, Driver Updates comparison view, and Verified Downloads view.
 
 ## Benchmarks
 
@@ -21,8 +22,8 @@ Measured on Windows 11 Pro 26H2 (Build 26300.10251, x86_64, `Micro-Star Internat
 |---|---|---|
 | Hardware scan latency (240 devices, incl. catalog/Authenticode verification) | < 3,000 ms | **363 ms min / 381 ms median / 401 ms max** |
 | CLI process private memory (`driveratlas.exe bench`) | — | **4.73 MB** |
-| `driveratlas.exe` release binary size | < 25 MB | **1.68 MB** (1,763,328 bytes) |
-| `driveratlas-desktop.exe` release binary size | < 25 MB | **8.16 MB** (8,557,568 bytes) |
+| `driveratlas.exe` release binary size (Phase 2) | < 25 MB | **3.86 MB** (4,046,336 bytes) |
+| `driveratlas-desktop.exe` release binary size (Phase 2) | < 25 MB | **11.01 MB** (11,539,968 bytes) |
 
 ## Building & Running
 
@@ -30,6 +31,7 @@ Measured on Windows 11 Pro 26H2 (Build 26300.10251, x86_64, `Micro-Star Internat
 cargo test --workspace
 cargo run -p driveratlas-cli -- info
 cargo run -p driveratlas-cli -- scan --save
+cargo run -p driveratlas-cli -- check
 cargo run -p driveratlas-cli -- bench --iterations 5
 cargo run -p driveratlas-desktop
 ```
