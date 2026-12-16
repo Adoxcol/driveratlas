@@ -25,6 +25,36 @@ export struct DeviceRow {
     problem-detail: string,
     compat-warning: string,
     demo-notes: string,
+    comparison-reason: string,
+    download-url: string,
+    provider-slug: string,
+    provider-label: string,
+}
+
+export struct UpdateRow {
+    instance-id: string,
+    device-name: string,
+    installed-version: string,
+    recommended-version: string,
+    latest-version: string,
+    provider-label: string,
+    provider-slug: string,
+    download-url: string,
+    status-label: string,
+    status-level: int,
+    reason: string,
+    size-label: string,
+}
+
+export struct DownloadRow {
+    title: string,
+    provider-label: string,
+    status-label: string,
+    status-level: int,
+    progress-text: string,
+    sha256-hex: string,
+    signature-status: string,
+    file-path: string,
 }
 
 export struct HistoryRow {
@@ -119,10 +149,10 @@ component InspectorField inherits VerticalLayout {
 
 export component DriverAtlasWindow inherits Window {
     title: "DriverAtlas — Intelligent Driver Manager";
-    preferred-width: 1220px;
-    preferred-height: 760px;
-    min-width: 960px;
-    min-height: 600px;
+    preferred-width: 1260px;
+    preferred-height: 780px;
+    min-width: 980px;
+    min-height: 620px;
     background: Theme.surface;
 
     // Navigation: 0=Overview, 1=Updates, 2=All Devices, 3=Intelligence, 4=Downloads, 5=Backup, 6=History, 7=Settings
@@ -130,6 +160,8 @@ export component DriverAtlasWindow inherits Window {
     in-out property <bool> dark-mode: true;
     in-out property <bool> demo-mode: false;
     in-out property <bool> scanning: false;
+    in-out property <bool> checking-updates: false;
+    in-out property <bool> downloading: false;
 
     in-out property <string> search-query: "";
     in-out property <string> selected-channel: "Stable";
@@ -140,7 +172,9 @@ export component DriverAtlasWindow inherits Window {
     in-out property <string> hardware-summary: "Detecting motherboard / OEM...";
     in-out property <string> hvci-summary: "HVCI: Checking...";
     in-out property <string> last-scan-summary: "Scanning...";
+    in-out property <string> update-check-summary: "Click 'Check Updates' to query WUA, NVIDIA, Intel, and Microsoft Update Catalog.";
     in-out property <string> db-path-text: "";
+    in-out property <string> downloads-dir-text: "";
     in-out property <string> process-ram-text: "—";
 
     in-out property <int> total-devices: 0;
@@ -148,8 +182,11 @@ export component DriverAtlasWindow inherits Window {
     in-out property <int> issue-devices: 0;
     in-out property <int> missing-devices: 0;
     in-out property <int> oem-dch-count: 0;
+    in-out property <int> available-updates-count: 0;
 
     in-out property <[DeviceRow]> devices: [];
+    in-out property <[UpdateRow]> updates: [];
+    in-out property <[DownloadRow]> downloads: [];
     in-out property <[HistoryRow]> history-rows: [];
 
     in-out property <DeviceRow> current-device: {
@@ -175,9 +212,17 @@ export component DriverAtlasWindow inherits Window {
         problem-detail: "",
         compat-warning: "",
         demo-notes: "",
+        comparison-reason: "",
+        download-url: "",
+        provider-slug: "",
+        provider-label: "",
     };
 
     callback rescan-requested();
+    callback check-updates-requested();
+    callback download-requested(string, string, string);
+    callback cancel-download-requested();
+    callback inspect-instance-requested(string);
     callback search-changed(string);
     callback channel-changed(string);
     callback theme-toggled(bool);
@@ -230,7 +275,7 @@ export component DriverAtlasWindow inherits Window {
                 }
                 NavItem {
                     label: "Driver Updates";
-                    badge: root.demo-mode ? "2" : "";
+                    badge: root.available-updates-count > 0 ? root.available-updates-count : "";
                     active: root.active-tab == 1;
                     clicked => { root.active-tab = 1; root.tab-changed(1); }
                 }
@@ -247,6 +292,7 @@ export component DriverAtlasWindow inherits Window {
                 }
                 NavItem {
                     label: "Downloads";
+                    badge: root.downloads.length > 0 ? root.downloads.length : "";
                     active: root.active-tab == 4;
                     clicked => { root.active-tab = 4; root.tab-changed(4); }
                 }
@@ -272,7 +318,7 @@ export component DriverAtlasWindow inherits Window {
                     padding: 8px;
                     spacing: 3px;
                     Text {
-                        text: "Phase 1 · Local Engine";
+                        text: "Phase 2 · Verified Discovery";
                         font-size: 11px;
                         font-weight: 600;
                         color: Theme.on-surface-variant;
@@ -305,7 +351,7 @@ export component DriverAtlasWindow inherits Window {
 
                     LineEdit {
                         placeholder-text: "Search device, HWID, INF, or provider...";
-                        width: 280px;
+                        width: 260px;
                         text <=> root.search-query;
                         edited(txt) => { root.search-changed(txt); }
                     }
@@ -321,7 +367,7 @@ export component DriverAtlasWindow inherits Window {
                         ComboBox {
                             model: ["Stable", "Gaming", "Latest", "Security", "Custom"];
                             current-value <=> root.selected-channel;
-                            width: 112px;
+                            width: 106px;
                             selected(val) => { root.channel-changed(val); }
                         }
                     }
@@ -339,6 +385,15 @@ export component DriverAtlasWindow inherits Window {
                     if root.issue-devices == 0 && root.total-devices > 0 : StatusPill {
                         text: "All healthy";
                         level: 0;
+                    }
+
+                    Button {
+                        text: root.checking-updates ? "Checking..." : "Check Updates";
+                        enabled: !root.checking-updates && !root.scanning;
+                        clicked => {
+                            root.active-tab = 1;
+                            root.check-updates-requested();
+                        }
                     }
 
                     Button {
@@ -371,7 +426,7 @@ export component DriverAtlasWindow inherits Window {
                         padding-left: 12px;
                         padding-right: 12px;
                         Text {
-                            text: "DEMO MODE ACTIVE: Hardware inventory is live from your PC; reputation scores and update versions shown are clearly labeled mock previews.";
+                            text: "DEMO MODE ACTIVE: Hardware inventory is live from your PC; reputation scores shown in Inspector are clearly labeled mock previews.";
                             font-size: 12px;
                             font-weight: 600;
                             color: Theme.status-amber-fg;
@@ -380,7 +435,6 @@ export component DriverAtlasWindow inherits Window {
                     }
                 }
 
-                // Compact System Banner
                 Rectangle {
                     border-radius: 10px;
                     background: Theme.surface-container;
@@ -424,7 +478,6 @@ export component DriverAtlasWindow inherits Window {
                     }
                 }
 
-                // Compact 4-Metric Strip (no oversized cards)
                 HorizontalLayout {
                     spacing: 10px;
                     height: 62px;
@@ -518,7 +571,6 @@ export component DriverAtlasWindow inherits Window {
                         for dev[idx] in root.devices : Rectangle {
                             height: 44px;
                             background: idx == root.selected-device-index ? Theme.surface-selected : transparent;
-                            border-width: 0px;
 
                             TouchArea {
                                 clicked => {
@@ -578,13 +630,130 @@ export component DriverAtlasWindow inherits Window {
                 }
             }
 
+            // TAB 1: DRIVER UPDATES (Phase 2 Discovery & Version Comparison)
+            if root.active-tab == 1 : VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                vertical-stretch: 1;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            text: "Driver Discovery & Version Comparison";
+                            font-size: 15px;
+                            font-weight: 700;
+                            color: Theme.on-surface;
+                        }
+                        Text {
+                            text: root.update-check-summary;
+                            font-size: 12px;
+                            color: Theme.on-surface-variant;
+                            wrap: word-wrap;
+                        }
+                    }
+                    Button {
+                        text: root.checking-updates ? "Querying Providers..." : "Check Official Providers";
+                        enabled: !root.checking-updates && !root.scanning;
+                        clicked => { root.check-updates-requested(); }
+                    }
+                }
+
+                Rectangle {
+                    border-radius: 10px;
+                    background: Theme.surface-container;
+                    border-width: 1px;
+                    border-color: Theme.outline-variant;
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        Rectangle {
+                            height: 32px;
+                            background: Theme.surface-container-low;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 8px;
+                                Text { text: "Device & Comparison"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; horizontal-stretch: 3; vertical-alignment: center; }
+                                Text { text: "Installed"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; width: 120px; vertical-alignment: center; }
+                                Text { text: "Recommended / Latest"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; width: 140px; vertical-alignment: center; }
+                                Text { text: "Provider"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; width: 120px; vertical-alignment: center; }
+                                Text { text: "State & Action"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; width: 220px; vertical-alignment: center; }
+                            }
+                        }
+
+                        ListView {
+                            vertical-stretch: 1;
+                            for upd in root.updates : Rectangle {
+                                height: 54px;
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    spacing: 8px;
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 3;
+                                        alignment: center;
+                                        Text { text: upd.device-name; font-size: 12px; font-weight: 600; color: Theme.on-surface; overflow: elide; }
+                                        Text { text: upd.reason; font-size: 10px; color: Theme.on-surface-variant; overflow: elide; }
+                                    }
+                                    Text { text: upd.installed-version; font-size: 11px; color: Theme.on-surface; width: 120px; vertical-alignment: center; overflow: elide; }
+                                    Text {
+                                        text: upd.recommended-version + " / " + upd.latest-version;
+                                        font-size: 11px;
+                                        color: Theme.on-surface;
+                                        width: 140px;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    VerticalLayout {
+                                        width: 120px;
+                                        alignment: center;
+                                        Text { text: upd.provider-label; font-size: 11px; color: Theme.on-surface-variant; overflow: elide; }
+                                        if upd.size-label != "" : Text { text: upd.size-label; font-size: 10px; color: Theme.on-surface-variant; }
+                                    }
+                                    HorizontalLayout {
+                                        width: 220px;
+                                        spacing: 6px;
+                                        alignment: end;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            StatusPill {
+                                                text: upd.status-label;
+                                                level: upd.status-level;
+                                            }
+                                        }
+                                        if upd.download-url != "" : Button {
+                                            text: "Download";
+                                            enabled: !root.downloading;
+                                            clicked => {
+                                                root.download-requested(upd.provider-slug, upd.download-url, upd.device-name);
+                                                root.active-tab = 4;
+                                            }
+                                        }
+                                        Button {
+                                            text: "Inspect";
+                                            clicked => {
+                                                root.inspect-instance-requested(upd.instance-id);
+                                                root.active-tab = 2;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // TAB 2: ALL DEVICES (Concept A: Master-Detail Material Inspector)
             if root.active-tab == 2 : HorizontalLayout {
                 vertical-stretch: 1;
                 padding: 12px;
                 spacing: 12px;
 
-                // Left Master Table
                 Rectangle {
                     horizontal-stretch: 3;
                     border-radius: 10px;
@@ -593,7 +762,6 @@ export component DriverAtlasWindow inherits Window {
                     border-color: Theme.outline-variant;
 
                     VerticalLayout {
-                        // Header row
                         Rectangle {
                             height: 32px;
                             background: Theme.surface-container-low;
@@ -603,8 +771,8 @@ export component DriverAtlasWindow inherits Window {
                                 spacing: 8px;
                                 Text { text: "Device"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; horizontal-stretch: 2; vertical-alignment: center; }
                                 Text { text: "Installed"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; horizontal-stretch: 1; vertical-alignment: center; }
-                                Text { text: "Rec / Latest"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; width: 110px; vertical-alignment: center; }
-                                Text { text: "Status"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; width: 118px; vertical-alignment: center; }
+                                Text { text: "Rec / Latest"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; width: 120px; vertical-alignment: center; }
+                                Text { text: "Status"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; width: 124px; vertical-alignment: center; }
                             }
                         }
 
@@ -643,12 +811,12 @@ export component DriverAtlasWindow inherits Window {
                                         text: dev.recommended-version + " / " + dev.latest-version;
                                         font-size: 11px;
                                         color: Theme.on-surface-variant;
-                                        width: 110px;
+                                        width: 120px;
                                         vertical-alignment: center;
                                         overflow: elide;
                                     }
                                     VerticalLayout {
-                                        width: 118px;
+                                        width: 124px;
                                         alignment: center;
                                         StatusPill {
                                             text: dev.status-label;
@@ -663,7 +831,7 @@ export component DriverAtlasWindow inherits Window {
 
                 // Right Material Inspector Drawer
                 Rectangle {
-                    width: 360px;
+                    width: 372px;
                     border-radius: 10px;
                     background: Theme.surface-container;
                     border-width: 1px;
@@ -722,6 +890,45 @@ export component DriverAtlasWindow inherits Window {
                                 }
                             }
 
+                            if root.current-device.comparison-reason != "" : Rectangle {
+                                border-radius: 8px;
+                                background: Theme.surface-container-high;
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 6px;
+                                    Text {
+                                        text: "Version Comparison (" + root.current-device.provider-label + ")";
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        color: Theme.on-surface;
+                                    }
+                                    Text {
+                                        text: "Installed: " + root.current-device.installed-version + " | Rec: " + root.current-device.recommended-version + " | Latest: " + root.current-device.latest-version;
+                                        font-size: 11px;
+                                        color: Theme.on-surface;
+                                        wrap: word-wrap;
+                                    }
+                                    Text {
+                                        text: root.current-device.comparison-reason;
+                                        font-size: 11px;
+                                        color: Theme.on-surface-variant;
+                                        wrap: word-wrap;
+                                    }
+                                    if root.current-device.download-url != "" : Button {
+                                        text: root.downloading ? "Download in progress..." : "Download & Verify Official Package";
+                                        enabled: !root.downloading;
+                                        clicked => {
+                                            root.download-requested(
+                                                root.current-device.provider-slug,
+                                                root.current-device.download-url,
+                                                root.current-device.name
+                                            );
+                                            root.active-tab = 4;
+                                        }
+                                    }
+                                }
+                            }
+
                             if root.current-device.demo-notes != "" : Rectangle {
                                 border-radius: 8px;
                                 background: Theme.primary-container;
@@ -744,7 +951,7 @@ export component DriverAtlasWindow inherits Window {
                             InspectorField { label: "Signature Status"; value: root.current-device.signature-status; }
                             InspectorField { label: "INF Path"; value: root.current-device.inf-path; }
                             if root.current-device.extended-infs != "" : InspectorField {
-                                label: "OEM Extension INFs (DCH)";
+                                label: "OEM Extension / Config IDs";
                                 value: root.current-device.extended-infs;
                             }
                             if root.current-device.pci-summary != "" : InspectorField {
@@ -756,6 +963,83 @@ export component DriverAtlasWindow inherits Window {
                             if root.current-device.compatible-ids != "" : InspectorField {
                                 label: "Compatible IDs";
                                 value: root.current-device.compatible-ids;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // TAB 4: DOWNLOADS (Phase 2 Streaming & Verification)
+            if root.active-tab == 4 : VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                vertical-stretch: 1;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            text: "Verified Driver Downloads";
+                            font-size: 15px;
+                            font-weight: 700;
+                            color: Theme.on-surface;
+                        }
+                        Text {
+                            text: "Allowlisted HTTPS downloads streamed directly to disk: " + root.downloads-dir-text;
+                            font-size: 12px;
+                            color: Theme.on-surface-variant;
+                        }
+                    }
+                    if root.downloading : Button {
+                        text: "Cancel Download";
+                        clicked => { root.cancel-download-requested(); }
+                    }
+                }
+
+                Rectangle {
+                    border-radius: 10px;
+                    background: Theme.surface-container;
+                    border-width: 1px;
+                    border-color: Theme.outline-variant;
+                    vertical-stretch: 1;
+
+                    if root.downloads.length == 0 : VerticalLayout {
+                        padding: 24px;
+                        alignment: center;
+                        Text {
+                            text: "No downloads started yet. Use 'Check Updates' or select a device with a verified official download link.";
+                            font-size: 13px;
+                            color: Theme.on-surface-variant;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    if root.downloads.length > 0 : ListView {
+                        for dl in root.downloads : Rectangle {
+                            height: 82px;
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 4px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text { text: dl.title + " (" + dl.provider-label + ")"; font-size: 12px; font-weight: 600; color: Theme.on-surface; horizontal-stretch: 1; }
+                                    Text { text: dl.progress-text; font-size: 11px; color: Theme.on-surface-variant; }
+                                    StatusPill { text: dl.status-label; level: dl.status-level; }
+                                }
+                                Text {
+                                    text: "SHA-256: " + (dl.sha256-hex == "" ? "Computing..." : dl.sha256-hex) + " | Signature: " + dl.signature-status;
+                                    font-size: 11px;
+                                    color: Theme.on-surface-variant;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: dl.file-path == "" ? "Downloading to temporary .part file..." : dl.file-path;
+                                    font-size: 10px;
+                                    color: Theme.on-surface-variant;
+                                    overflow: elide;
+                                }
                             }
                         }
                     }
@@ -848,16 +1132,20 @@ export component DriverAtlasWindow inherits Window {
                             value: root.db-path-text;
                         }
                         InspectorField {
-                            label: "Privacy & Network Policy (Phase 1)";
-                            value: "100% local-only execution. No network connections, no telemetry, no serial numbers or product keys collected, and no background service installed.";
+                            label: "Verified Downloads Directory";
+                            value: root.downloads-dir-text;
+                        }
+                        InspectorField {
+                            label: "Privacy & Network Policy (Phase 2)";
+                            value: "Hardware detection runs locally with zero telemetry. 'Check Updates' queries only official Microsoft/NVIDIA/Intel endpoints over HTTPS with strict domain allowlisting.";
                         }
                     }
                 }
                 Rectangle { vertical-stretch: 1; }
             }
 
-            // TABS 1, 3, 4, 5: Upcoming Phases (clean roadmap placeholders)
-            if root.active-tab == 1 || root.active-tab == 3 || root.active-tab == 4 || root.active-tab == 5 : VerticalLayout {
+            // TABS 3 & 5: Upcoming Phases 3 & 4
+            if root.active-tab == 3 || root.active-tab == 5 : VerticalLayout {
                 padding: 24px;
                 spacing: 10px;
                 vertical-stretch: 1;
@@ -872,18 +1160,14 @@ export component DriverAtlasWindow inherits Window {
                         padding: 20px;
                         spacing: 8px;
                         Text {
-                            text: root.active-tab == 1 ? "Driver Updates (Phase 2)"
-                                : root.active-tab == 3 ? "Community Driver Intelligence (Phase 3)"
-                                : root.active-tab == 4 ? "Verified Downloads (Phase 2)"
+                            text: root.active-tab == 3 ? "Community Driver Intelligence (Phase 3)"
                                 : "Driver Backup & Restore (Phase 4)";
                             font-size: 16px;
                             font-weight: 700;
                             color: Theme.on-surface;
                         }
                         Text {
-                            text: root.active-tab == 1 ? "Official provider discovery (Microsoft Update Catalog / WUA, NVIDIA, Intel, Dell, Lenovo) and side-by-side version comparison will activate in Phase 2. Phase 1 verifies native local detection first without fabricating update data."
-                                : root.active-tab == 3 ? "Empirical-Bayes reputation scoring, evidence confidence badges, and hardware-specific compatibility warnings from the central intelligence service will activate in Phase 3."
-                                : root.active-tab == 4 ? "Direct-to-disk streaming downloads with SHA-256 and Authenticode/Catalog signature verification will activate in Phase 2."
+                            text: root.active-tab == 3 ? "Empirical-Bayes reputation scoring, evidence confidence badges, and hardware-specific compatibility warnings from the central intelligence service will activate in Phase 3."
                                 : "On-demand UAC privileged helper, pre-install Driver Store backups, and rollback management will activate in Phase 4.";
                             font-size: 13px;
                             color: Theme.on-surface-variant;

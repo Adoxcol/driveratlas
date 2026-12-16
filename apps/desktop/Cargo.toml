@@ -11,6 +11,7 @@ path = "src/main.rs"
 [dependencies]
 clap = { workspace = true }
 driveratlas-core = { path = "../../crates/core" }
+driveratlas-providers = { path = "../../crates/providers" }
 driveratlas-storage = { path = "../../crates/storage" }
 driveratlas-win-hw = { path = "../../crates/win-hw" }
 slint = { workspace = true }
