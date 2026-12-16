@@ -1,0 +1,19 @@
+[package]
+name = "driveratlas-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "driveratlas-desktop"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+driveratlas-core = { path = "../../crates/core" }
+driveratlas-storage = { path = "../../crates/storage" }
+driveratlas-win-hw = { path = "../../crates/win-hw" }
+slint = { workspace = true }
+
+[build-dependencies]
+slint-build = { workspace = true }
