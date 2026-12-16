@@ -81,6 +81,12 @@ impl LocalStore {
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS reputation_cache (
+                cache_key TEXT PRIMARY KEY,
+                assessment_json TEXT NOT NULL,
+                updated_at_epoch INTEGER NOT NULL
+            );
             ",
         )?;
         Ok(())
@@ -228,6 +234,30 @@ impl LocalStore {
         )?;
         Ok(())
     }
+
+    pub fn save_reputation_cache(&self, key: &str, json: &str) -> Result<(), StorageError> {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        self.conn.execute(
+            "INSERT OR REPLACE INTO reputation_cache (cache_key, assessment_json, updated_at_epoch)
+             VALUES (?1, ?2, ?3)",
+            params![key, json, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn load_reputation_cache(&self, key: &str) -> Result<Option<String>, StorageError> {
+        self.conn
+            .query_row(
+                "SELECT assessment_json FROM reputation_cache WHERE cache_key = ?1",
+                params![key],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(StorageError::from)
+    }
 }
 
 #[cfg(test)]
@@ -307,5 +337,13 @@ mod tests {
 
         store.set_setting("theme", "dark").unwrap();
         assert_eq!(store.get_setting("theme").unwrap().as_deref(), Some("dark"));
+
+        store
+            .save_reputation_cache("nvidia:566.36", r#"{"score":94}"#)
+            .unwrap();
+        assert_eq!(
+            store.load_reputation_cache("nvidia:566.36").unwrap().as_deref(),
+            Some(r#"{"score":94}"#)
+        );
     }
 }

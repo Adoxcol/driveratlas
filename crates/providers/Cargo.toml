@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 driveratlas-core = { path = "../core" }
+driveratlas-reputation = { path = "../reputation" }
 driveratlas-win-hw = { path = "../win-hw" }
 reqwest = { workspace = true }
 scraper = { workspace = true }

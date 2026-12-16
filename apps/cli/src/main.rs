@@ -1,7 +1,11 @@
 use clap::{Parser, Subcommand};
-use driveratlas_core::{ProviderId, RecommendationChannel};
+use driveratlas_core::{DeviceClass, ProviderId, RecommendationChannel};
 use driveratlas_providers::downloader::{DownloadRequest, default_downloads_dir, download_and_verify};
+use driveratlas_providers::intelligence_client::{
+    IntelligenceClient, IntelligenceQueryPayload, infer_device_provider_id,
+};
 use driveratlas_providers::registry::ProviderRegistry;
+use driveratlas_reputation::{HardwareProfile, ReputationAssessment};
 use driveratlas_storage::{LocalStore, default_db_path};
 use driveratlas_win_hw::{
     HardwareScanner, ScanOptions, WindowsHardwareScanner, collect_system_info,
@@ -79,6 +83,24 @@ enum Commands {
         /// Optional target directory (defaults to %LOCALAPPDATA%\DriverAtlas\downloads)
         #[arg(long)]
         out: Option<PathBuf>,
+    },
+    /// Query a DriverAtlas Intelligence Server for reputation scores and hardware-specific advisories
+    Intelligence {
+        /// Intelligence server base URL (e.g. http://127.0.0.1:8787 or https://...)
+        #[arg(long)]
+        server: String,
+        /// Filter by device name, class, or hardware ID substring
+        #[arg(long)]
+        device: Option<String>,
+        /// Recommendation channel (Stable, Gaming, Latest, Security, Custom)
+        #[arg(long, default_value = "Stable")]
+        channel: String,
+        /// Indicate multi-monitor setup for hardware-specific display compatibility checks
+        #[arg(long)]
+        multi_monitor: bool,
+        /// Output assessments as JSON
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -386,6 +408,150 @@ fn main() {
                 Err(e) => {
                     eprintln!("\nDownload/verification failed: {e}");
                     std::process::exit(1);
+                }
+            }
+        }
+        Commands::Intelligence {
+            server,
+            device,
+            channel,
+            multi_monitor,
+            json,
+        } => {
+            let client = match IntelligenceClient::new(&server) {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("Invalid server URL: {e}");
+                    std::process::exit(1);
+                }
+            };
+            let scanner = WindowsHardwareScanner;
+            let report = match scanner.scan(ScanOptions::default()) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("Scan failed: {e}");
+                    std::process::exit(1);
+                }
+            };
+            let rec_channel = RecommendationChannel::from_label(&channel);
+            let db_path = default_db_path();
+            let store = LocalStore::open(&db_path).ok();
+            let filter_lower = device.as_deref().map(str::to_ascii_lowercase);
+
+            let mut results: Vec<(String, ReputationAssessment, bool)> = Vec::new();
+            for dev in &report.devices {
+                if let Some(ref f) = filter_lower {
+                    if !dev.display_name().to_ascii_lowercase().contains(f)
+                        && !dev.class.label().to_ascii_lowercase().contains(f)
+                    {
+                        continue;
+                    }
+                } else if !matches!(
+                    dev.class,
+                    DeviceClass::Gpu | DeviceClass::Network | DeviceClass::Bluetooth | DeviceClass::Audio
+                ) || dev
+                    .driver_provider
+                    .as_deref()
+                    .unwrap_or("")
+                    .eq_ignore_ascii_case("Microsoft")
+                {
+                    continue;
+                }
+
+                let Some(ver) = dev.driver_version else {
+                    continue;
+                };
+                let vid = dev
+                    .primary_parsed_hwid
+                    .as_ref()
+                    .and_then(|p| p.vendor_id.clone());
+                let did = dev
+                    .primary_parsed_hwid
+                    .as_ref()
+                    .and_then(|p| p.device_id.clone());
+                let sub = dev
+                    .primary_parsed_hwid
+                    .as_ref()
+                    .and_then(|p| p.subsys_id.clone());
+                let provider = infer_device_provider_id(
+                    dev.driver_provider.as_deref(),
+                    vid.as_deref(),
+                );
+                let version_key = ver
+                    .vendor_display(vid.as_deref())
+                    .unwrap_or_else(|| ver.to_string());
+                let cache_key = format!(
+                    "{}:{}:{}",
+                    provider.slug(),
+                    version_key,
+                    rec_channel.label()
+                );
+
+                let payload = IntelligenceQueryPayload {
+                    provider,
+                    driver_version: version_key,
+                    channel: rec_channel,
+                    hardware_profile: HardwareProfile {
+                        vendor_id: vid,
+                        device_id: did,
+                        subsys_id: sub,
+                        os_build: Some(report.system_info.build_number.clone()),
+                        is_oem_system: report.system_info.is_oem_system,
+                        multi_monitor: Some(multi_monitor),
+                    },
+                };
+
+                match client.query_reputation(&payload) {
+                    Ok(assessment) => {
+                        if let (Some(s), Ok(raw)) = (&store, serde_json::to_string(&assessment)) {
+                            let _ = s.save_reputation_cache(&cache_key, &raw);
+                        }
+                        results.push((dev.display_name().to_string(), assessment, false));
+                    }
+                    Err(err) => {
+                        if let Some(cached_json) = store
+                            .as_ref()
+                            .and_then(|s| s.load_reputation_cache(&cache_key).ok().flatten())
+                        {
+                            if let Ok(assessment) =
+                                serde_json::from_str::<ReputationAssessment>(&cached_json)
+                            {
+                                results.push((dev.display_name().to_string(), assessment, true));
+                                continue;
+                            }
+                        }
+                        eprintln!(
+                            "Warning: failed to query intelligence for {}: {err}",
+                            dev.display_name()
+                        );
+                    }
+                }
+            }
+
+            if json {
+                let list: Vec<_> = results.iter().map(|(_, a, _)| a).collect();
+                println!("{}", serde_json::to_string_pretty(&list).unwrap_or_default());
+            } else {
+                println!(
+                    "{:<38} {:<14} {:<12} {:<10} {:<18} {}",
+                    "DEVICE", "VERSION", "GLOBAL", "CONFIDENCE", "PERSONAL", "SOURCE"
+                );
+                println!("{}", "-".repeat(115));
+                for (name, a, from_cache) in results {
+                    let score = a
+                        .global
+                        .score
+                        .map(|s| format!("{s}/100"))
+                        .unwrap_or_else(|| "Insufficient".to_string());
+                    println!(
+                        "{:<38} {:<14} {:<12} {:<10} {:<18} {}",
+                        truncate(&name, 36),
+                        truncate(&a.driver_version, 12),
+                        score,
+                        a.global.confidence.label(),
+                        a.personal.state.label(),
+                        if from_cache { "Local Cache" } else { "Live Server" }
+                    );
                 }
             }
         }
