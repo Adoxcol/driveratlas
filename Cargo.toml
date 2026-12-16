@@ -5,6 +5,7 @@ members = [
     "crates/win-hw",
     "crates/storage",
     "crates/providers",
+    "crates/reputation",
     "apps/cli",
     "apps/desktop",
 ]
