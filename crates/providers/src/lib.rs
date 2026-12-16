@@ -1,4 +1,5 @@
 pub mod allowlist;
+pub mod downloader;
 pub mod intel;
 pub mod ms_catalog;
 pub mod nvidia;
