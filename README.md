@@ -14,7 +14,7 @@ Implemented in Phases 1–3:
 - **Central Intelligence Server (`driveratlas-server`)**: Self-hostable modular monolith (`Axum` + `Tokio` + `SQLite WAL`) exposing `/health`, `/v1/reputation/query`, `/v1/reports`, and `/v1/ingest/text`.
 - **Local SQLite Cache (`driveratlas-storage`)**: WAL-mode SQLite persistence for scan snapshots, UI settings, and offline reputation caching.
 - **CLI (`driveratlas-cli`)**: `scan`, `info`, `history`, `bench`, `check`, `download`, and `intelligence` commands.
-- **Native Desktop GUI (`driveratlas-desktop`)**: Slint Material Theme UI (Light & Dark) with software-renderer fallback, Master-Detail hardware inspector, Driver Updates comparison, Verified Downloads, Driver Intelligence view, and configurable server endpoint in Settings (100% local-only by default).
+- **Native Desktop GUI (`driveratlas-desktop`)**: Slint Material 3 UI (Light & Dark, audited WCAG 2.0 AA/AAA contrast with automated luminance tests), software-renderer fallback, keyboard navigation (`Alt+1..8`, `F5`, `↑`/`↓`), non-color status symbols, `+15%` Large Text accessibility toggle, Filter Chips (`Issues`, `GPU`, `Network`, `Audio`, `OEM DCH`), Master-Detail hardware inspector with native Windows `[Copy HWID]`, Driver Updates comparison, Verified Downloads, Driver Intelligence view, and configurable server endpoint in Settings (100% local-only by default).
 
 ## Benchmarks
 
@@ -25,7 +25,7 @@ Measured on Windows 11 Pro 26H2 (Build 26300.10251, x86_64, `Micro-Star Internat
 | Hardware scan latency (240 devices, incl. catalog/Authenticode verification) | < 3,000 ms | **363 ms min / 381 ms median / 401 ms max** |
 | CLI process private memory (`driveratlas.exe bench`) | — | **4.73 MB** |
 | `driveratlas.exe` release binary size (Phase 3) | < 25 MB | **4.08 MB** (4,276,224 bytes) |
-| `driveratlas-desktop.exe` release binary size (Phase 3) | < 25 MB | **11.61 MB** (12,175,872 bytes) |
+| `driveratlas-desktop.exe` release binary size (Phase 3 + UI Polish) | < 25 MB | **11.88 MB** (12,462,080 bytes) |
 | `driveratlas-server.exe` release binary size (Phase 3) | — | **3.08 MB** (3,225,088 bytes) |
 
 ## Building & Running
