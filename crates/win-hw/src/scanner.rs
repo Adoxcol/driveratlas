@@ -382,7 +382,7 @@ fn parse_inf_catalog_file(inf_path: &Path) -> Option<String> {
     None
 }
 
-fn verify_file_authenticode(path: &Path) -> SignatureStatus {
+pub fn verify_file_authenticode(path: &Path) -> SignatureStatus {
     let path_w = to_wide_null(&path.to_string_lossy());
     unsafe {
         let mut file_info = WINTRUST_FILE_INFO {

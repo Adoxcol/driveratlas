@@ -3,5 +3,7 @@ pub mod scanner;
 pub mod sysinfo;
 
 pub use metrics::current_process_working_set_bytes;
-pub use scanner::{HardwareScanner, ScanError, ScanOptions, WindowsHardwareScanner};
+pub use scanner::{
+    HardwareScanner, ScanError, ScanOptions, WindowsHardwareScanner, verify_file_authenticode,
+};
 pub use sysinfo::{collect_system_info, parse_smbios_strings};

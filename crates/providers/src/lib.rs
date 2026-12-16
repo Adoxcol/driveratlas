@@ -1,4 +1,5 @@
 pub mod allowlist;
+pub mod wua;
 
 use allowlist::AllowlistError;
 use driveratlas_core::{DeviceRecord, DriverCandidate, ProviderId, SystemInfo};
