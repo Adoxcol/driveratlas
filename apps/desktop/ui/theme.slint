@@ -1,30 +1,40 @@
 export global Theme {
     in-out property <bool> dark-mode: true;
+    in-out property <bool> large-text: false;
 
-    // Material 3 Tonal Surfaces
-    out property <color> surface: dark-mode ? #111318 : #F8F9FA;
-    out property <color> surface-container-low: dark-mode ? #191C22 : #F1F3F6;
-    out property <color> surface-container: dark-mode ? #1E2128 : #FFFFFF;
-    out property <color> surface-container-high: dark-mode ? #262A33 : #E9EEF5;
-    out property <color> surface-selected: dark-mode ? #243248 : #E3EDFF;
+    // Typography scale (WCAG 1.4.4 compliant, 12px minimum floor, +15% in large-text mode)
+    out property <length> font-caption: large-text ? 14px : 12px;
+    out property <length> font-body: large-text ? 15px : 13px;
+    out property <length> font-subtitle: large-text ? 16px : 14px;
+    out property <length> font-title: large-text ? 18px : 16px;
+    out property <length> font-heading: large-text ? 22px : 19px;
 
-    // Typography & Borders
-    out property <color> on-surface: dark-mode ? #E3E5EA : #1A1C20;
-    out property <color> on-surface-variant: dark-mode ? #9DA3AE : #5E6470;
-    out property <color> outline-variant: dark-mode ? #2D313B : #DDE1E8;
+    // Material 3 Tonal Surfaces (audited for WCAG 2.0 AA/AAA contrast)
+    out property <color> surface: dark-mode ? #0F1115 : #F4F6F9;
+    out property <color> surface-container-low: dark-mode ? #161920 : #ECEFF4;
+    out property <color> surface-container: dark-mode ? #1C2028 : #FFFFFF;
+    out property <color> surface-container-high: dark-mode ? #242934 : #E4E9F2;
+    out property <color> surface-hover: dark-mode ? #2A303D : #EEF2F8;
+    out property <color> surface-selected: dark-mode ? #1E3252 : #DCE8FC;
 
-    // Material Primary Accent (Calm Steel Indigo)
-    out property <color> primary: dark-mode ? #8AB4F8 : #1A73E8;
-    out property <color> primary-container: dark-mode ? #1D3557 : #D2E3FC;
-    out property <color> on-primary-container: dark-mode ? #D2E3FC : #0B3A75;
+    // Typography, Borders & Focus Ring
+    out property <color> on-surface: dark-mode ? #F1F3F6 : #111418;
+    out property <color> on-surface-variant: dark-mode ? #B8C0CC : #444B57;
+    out property <color> outline-variant: dark-mode ? #343B48 : #CBD2DF;
+    out property <color> focus-ring: dark-mode ? #A8C7FA : #0B57D0;
 
-    // Semantic Status Colors (Green = Recommended/Healthy, Amber = Caution, Red = Critical, Grey = Insufficient/Unknown)
-    out property <color> status-green-bg: dark-mode ? #163020 : #E6F4EA;
-    out property <color> status-green-fg: dark-mode ? #81C995 : #1E8E3E;
-    out property <color> status-amber-bg: dark-mode ? #332512 : #FEF7E0;
-    out property <color> status-amber-fg: dark-mode ? #FDD663 : #B06000;
-    out property <color> status-red-bg: dark-mode ? #3B1B1E : #FCE8E6;
-    out property <color> status-red-fg: dark-mode ? #F28B82 : #C5221F;
-    out property <color> status-grey-bg: dark-mode ? #282B33 : #EDEFF2;
-    out property <color> status-grey-fg: dark-mode ? #9AA0A6 : #5F6368;
+    // Material Primary Accent
+    out property <color> primary: dark-mode ? #8AB4F8 : #0B57D0;
+    out property <color> primary-container: dark-mode ? #1B355C : #D3E3FD;
+    out property <color> on-primary-container: dark-mode ? #D7E6FF : #041E49;
+
+    // Semantic Status Tokens (paired with non-color symbol prefixes per WCAG 1.4.1)
+    out property <color> status-green-bg: dark-mode ? #123320 : #E1F5E8;
+    out property <color> status-green-fg: dark-mode ? #9AE6B4 : #0F5132;
+    out property <color> status-amber-bg: dark-mode ? #38250A : #FEF3C7;
+    out property <color> status-amber-fg: dark-mode ? #FDE68A : #78350F;
+    out property <color> status-red-bg: dark-mode ? #3D1518 : #FEE2E2;
+    out property <color> status-red-fg: dark-mode ? #FCA5A5 : #7F1D1D;
+    out property <color> status-grey-bg: dark-mode ? #272C36 : #E5E7EB;
+    out property <color> status-grey-fg: dark-mode ? #D1D5DB : #1F2937;
 }

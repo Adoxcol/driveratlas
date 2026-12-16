@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod wcag;
+
 use clap::Parser;
 use driveratlas_core::{
     DeviceClass, DeviceRecord, DriverPackageType, ProviderId, RecommendationChannel,
