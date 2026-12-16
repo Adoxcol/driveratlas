@@ -1,4 +1,4 @@
-import { Button, ComboBox, LineEdit, ListView, Palette, ScrollView } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, LineEdit, ListView, Palette, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 
 export struct DeviceRow {
@@ -63,6 +63,21 @@ export struct HistoryRow {
     duration: string,
     devices: int,
     issues: int,
+}
+
+export struct IntelligenceRow {
+    instance-id: string,
+    device-name: string,
+    driver-version: string,
+    provider-label: string,
+    global-score: string,
+    confidence: string,
+    personal-label: string,
+    personal-level: int,
+    dimensions-text: string,
+    reasons-text: string,
+    evidence-summary: string,
+    source-label: string,
 }
 
 component StatusPill inherits Rectangle {
@@ -162,10 +177,14 @@ export component DriverAtlasWindow inherits Window {
     in-out property <bool> scanning: false;
     in-out property <bool> checking-updates: false;
     in-out property <bool> downloading: false;
+    in-out property <bool> querying-intelligence: false;
+    in-out property <bool> multi-monitor-flag: false;
 
     in-out property <string> search-query: "";
     in-out property <string> selected-channel: "Stable";
     in-out property <int> selected-device-index: 0;
+    in-out property <string> intelligence-server-url: "";
+    in-out property <string> intelligence-status-text: "Local-only mode. Configure an optional self-hosted or public Intelligence Server URL in Settings.";
 
     // System & summary metadata
     in-out property <string> os-summary: "Loading Windows info...";
@@ -188,6 +207,7 @@ export component DriverAtlasWindow inherits Window {
     in-out property <[UpdateRow]> updates: [];
     in-out property <[DownloadRow]> downloads: [];
     in-out property <[HistoryRow]> history-rows: [];
+    in-out property <[IntelligenceRow]> intelligence-rows: [];
 
     in-out property <DeviceRow> current-device: {
         instance-id: "",
@@ -220,6 +240,8 @@ export component DriverAtlasWindow inherits Window {
 
     callback rescan-requested();
     callback check-updates-requested();
+    callback query-intelligence-requested();
+    callback save-intelligence-settings(string, bool);
     callback download-requested(string, string, string);
     callback cancel-download-requested();
     callback inspect-instance-requested(string);
@@ -317,12 +339,12 @@ export component DriverAtlasWindow inherits Window {
                 VerticalLayout {
                     padding: 8px;
                     spacing: 3px;
-                    Text {
-                        text: "Phase 2 · Verified Discovery";
-                        font-size: 11px;
-                        font-weight: 600;
-                        color: Theme.on-surface-variant;
-                    }
+                        Text {
+                            text: "Phase 3 · Community Intelligence";
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: Theme.on-surface-variant;
+                        }
                     Text {
                         text: "RAM: " + root.process-ram-text;
                         font-size: 11px;
@@ -1087,6 +1109,107 @@ export component DriverAtlasWindow inherits Window {
                 }
             }
 
+            // TAB 3: DRIVER INTELLIGENCE (Phase 3 Community & Hardware-Specific Scoring)
+            if root.active-tab == 3 : VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                vertical-stretch: 1;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            text: "Driver Intelligence & Compatibility";
+                            font-size: 15px;
+                            font-weight: 700;
+                            color: Theme.on-surface;
+                        }
+                        Text {
+                            text: root.intelligence-status-text;
+                            font-size: 12px;
+                            color: Theme.on-surface-variant;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if root.intelligence-server-url == "" : Button {
+                        text: "Configure Endpoint";
+                        clicked => { root.active-tab = 7; }
+                    }
+                    Button {
+                        text: root.querying-intelligence ? "Querying..." : "Query Intelligence";
+                        enabled: !root.querying-intelligence && root.intelligence-server-url != "";
+                        clicked => { root.query-intelligence-requested(); }
+                    }
+                }
+
+                Rectangle {
+                    border-radius: 10px;
+                    background: Theme.surface-container;
+                    border-width: 1px;
+                    border-color: Theme.outline-variant;
+                    vertical-stretch: 1;
+
+                    if root.intelligence-rows.length == 0 : VerticalLayout {
+                        padding: 24px;
+                        alignment: center;
+                        spacing: 8px;
+                        Text {
+                            text: root.intelligence-server-url == ""
+                                ? "DriverAtlas is running in strict local-only mode. Add an Intelligence Server URL (such as your self-hosted driveratlas-server at http://127.0.0.1:8787) in Settings to view reputation scores and hardware-specific advisories."
+                                : "Click 'Query Intelligence' to assess your installed drivers against the configured server (with local SQLite fallback).";
+                            font-size: 13px;
+                            color: Theme.on-surface-variant;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    if root.intelligence-rows.length > 0 : ListView {
+                        for row in root.intelligence-rows : Rectangle {
+                            height: 98px;
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 4px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: row.device-name + " · " + row.driver-version + " (" + row.provider-label + ")";
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        color: Theme.on-surface;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                    StatusPill { text: "Global: " + row.global-score; level: 3; }
+                                    StatusPill { text: "Conf: " + row.confidence; level: 3; }
+                                    StatusPill { text: row.personal-label; level: row.personal-level; }
+                                }
+                                Text {
+                                    text: row.dimensions-text + " · Source: " + row.source-label;
+                                    font-size: 11px;
+                                    color: Theme.on-surface-variant;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: row.reasons-text;
+                                    font-size: 11px;
+                                    color: Theme.on-surface;
+                                    overflow: elide;
+                                }
+                                if row.evidence-summary != "" : Text {
+                                    text: row.evidence-summary;
+                                    font-size: 10px;
+                                    color: Theme.on-surface-variant;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // TAB 7: SETTINGS
             if root.active-tab == 7 : VerticalLayout {
                 padding: 16px;
@@ -1127,6 +1250,47 @@ export component DriverAtlasWindow inherits Window {
                             }
                         }
 
+                        Rectangle { height: 1px; background: Theme.outline-variant; }
+
+                        VerticalLayout {
+                            spacing: 6px;
+                            Text {
+                                text: "Intelligence Server Endpoint (Optional, Self-Hostable)";
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: Theme.on-surface;
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                LineEdit {
+                                    placeholder-text: "Leave blank for local-only, or enter http://127.0.0.1:8787 / https://...";
+                                    text <=> root.intelligence-server-url;
+                                    horizontal-stretch: 1;
+                                }
+                                Button {
+                                    text: "Save Endpoint";
+                                    clicked => {
+                                        root.save-intelligence-settings(
+                                            root.intelligence-server-url,
+                                            root.multi-monitor-flag
+                                        );
+                                    }
+                                }
+                            }
+                            CheckBox {
+                                text: "I use a multi-monitor display setup (enables multi-monitor GPU compatibility checks)";
+                                checked <=> root.multi-monitor-flag;
+                                toggled => {
+                                    root.save-intelligence-settings(
+                                        root.intelligence-server-url,
+                                        root.multi-monitor-flag
+                                    );
+                                }
+                            }
+                        }
+
+                        Rectangle { height: 1px; background: Theme.outline-variant; }
+
                         InspectorField {
                             label: "Local SQLite Database";
                             value: root.db-path-text;
@@ -1136,16 +1300,16 @@ export component DriverAtlasWindow inherits Window {
                             value: root.downloads-dir-text;
                         }
                         InspectorField {
-                            label: "Privacy & Network Policy (Phase 2)";
-                            value: "Hardware detection runs locally with zero telemetry. 'Check Updates' queries only official Microsoft/NVIDIA/Intel endpoints over HTTPS with strict domain allowlisting.";
+                            label: "Privacy & Telemetry Policy (Phase 3)";
+                            value: "100% local-only by default. When an Intelligence Server URL is configured, only anonymized PCI VEN/DEV/SUBSYS IDs, OS build, driver version, and channel are sent. Serial numbers, product keys, and PII are never collected.";
                         }
                     }
                 }
                 Rectangle { vertical-stretch: 1; }
             }
 
-            // TABS 3 & 5: Upcoming Phases 3 & 4
-            if root.active-tab == 3 || root.active-tab == 5 : VerticalLayout {
+            // TAB 5: Upcoming Phase 4
+            if root.active-tab == 5 : VerticalLayout {
                 padding: 24px;
                 spacing: 10px;
                 vertical-stretch: 1;
@@ -1160,24 +1324,15 @@ export component DriverAtlasWindow inherits Window {
                         padding: 20px;
                         spacing: 8px;
                         Text {
-                            text: root.active-tab == 3 ? "Community Driver Intelligence (Phase 3)"
-                                : "Driver Backup & Restore (Phase 4)";
+                            text: "Driver Backup & Restore (Phase 4)";
                             font-size: 16px;
                             font-weight: 700;
                             color: Theme.on-surface;
                         }
                         Text {
-                            text: root.active-tab == 3 ? "Empirical-Bayes reputation scoring, evidence confidence badges, and hardware-specific compatibility warnings from the central intelligence service will activate in Phase 3."
-                                : "On-demand UAC privileged helper, pre-install Driver Store backups, and rollback management will activate in Phase 4.";
+                            text: "On-demand UAC privileged helper, pre-install Driver Store backups, and rollback management will activate in Phase 4.";
                             font-size: 13px;
                             color: Theme.on-surface-variant;
-                            wrap: word-wrap;
-                        }
-                        if root.demo-mode : Text {
-                            text: "Tip: Switch to 'All Devices' to inspect clearly labeled [DEMO / MOCK DATA] reputation previews on your GPU/Network/Audio rows.";
-                            font-size: 12px;
-                            font-weight: 600;
-                            color: Theme.status-amber-fg;
                             wrap: word-wrap;
                         }
                     }

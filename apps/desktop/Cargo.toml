@@ -12,8 +12,10 @@ path = "src/main.rs"
 clap = { workspace = true }
 driveratlas-core = { path = "../../crates/core" }
 driveratlas-providers = { path = "../../crates/providers" }
+driveratlas-reputation = { path = "../../crates/reputation" }
 driveratlas-storage = { path = "../../crates/storage" }
 driveratlas-win-hw = { path = "../../crates/win-hw" }
+serde_json = { workspace = true }
 slint = { workspace = true }
 
 [build-dependencies]
