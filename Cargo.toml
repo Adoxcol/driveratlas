@@ -4,6 +4,7 @@ members = [
     "crates/core",
     "crates/win-hw",
     "crates/storage",
+    "crates/providers",
     "apps/cli",
     "apps/desktop",
 ]
@@ -16,14 +17,18 @@ repository = "https://github.com/driveratlas/driveratlas"
 
 [workspace.dependencies]
 clap = { version = "4.5", features = ["derive"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "native-tls", "gzip"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
+scraper = "0.22"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+sha2 = "0.10"
 slint = { version = "~1.9", features = ["renderer-software", "accessibility"] }
 slint-build = "~1.9"
 thiserror = "2.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2.5"
 windows = "0.58"
 
 [profile.release]
