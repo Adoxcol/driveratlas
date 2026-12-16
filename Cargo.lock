@@ -1252,6 +1252,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "driveratlas-core",
+ "driveratlas-providers",
  "driveratlas-storage",
  "driveratlas-win-hw",
  "serde_json",
@@ -1271,6 +1272,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "driveratlas-core",
+ "driveratlas-providers",
  "driveratlas-storage",
  "driveratlas-win-hw",
  "slint",
