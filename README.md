@@ -15,7 +15,14 @@ Implemented in Phase 1:
 
 ## Benchmarks
 
-*Benchmarks will be recorded here after Phase 1 verification.*
+Measured on Windows 11 Pro 26H2 (Build 26300.10251, x86_64, `Micro-Star International Co., Ltd. X670E GAMING PLUS WIFI (MS-7E16)`), `cargo build --release --workspace` (`opt-level = "s"`, thin LTO, stripped):
+
+| Metric | Target | Measured Result |
+|---|---|---|
+| Hardware scan latency (240 devices, incl. catalog/Authenticode verification) | < 3,000 ms | **363 ms min / 381 ms median / 401 ms max** |
+| CLI process private memory (`driveratlas.exe bench`) | — | **4.73 MB** |
+| `driveratlas.exe` release binary size | < 25 MB | **1.68 MB** (1,763,328 bytes) |
+| `driveratlas-desktop.exe` release binary size | < 25 MB | **8.16 MB** (8,557,568 bytes) |
 
 ## Building & Running
 
