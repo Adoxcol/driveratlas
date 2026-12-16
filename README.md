@@ -4,15 +4,17 @@
 
 DriverAtlas is an open-source, lightweight, native Rust Windows driver manager designed to detect hardware natively via Windows APIs, inspect installed drivers, and (in upcoming phases) surface community-verified driver stability, security, and hardware-specific compatibility recommendations.
 
-## Status: Phase 2 — Verified Driver Discovery & Downloads
+## Status: Phase 3 — Community Intelligence Engine & Central Server
 
-Implemented in Phases 1 & 2:
-- **Native Windows Hardware & Driver Engine (`driveratlas-win-hw`)**: Enumerates present devices via `CfgMgr32` (`CM_Get_Device_ID_ListW`, `CM_Get_DevNode_PropertyW`), reads SMBIOS OEM/motherboard identity via `GetSystemFirmwareTable`, inspects Windows build & HVCI state, classifies Inbox vs. OEM DCH vs. Generic DCH packages, and checks driver catalog/Authenticode signing status via `WinVerifyTrust`.
+Implemented in Phases 1–3:
+- **Native Windows Hardware & Driver Engine (`driveratlas-win-hw`)**: Enumerates present devices via `CfgMgr32`, reads SMBIOS OEM/motherboard identity via `GetSystemFirmwareTable`, inspects Windows build & HVCI state, classifies Inbox vs. OEM DCH vs. Generic DCH packages, and checks catalog/Authenticode signing via `WinVerifyTrust`.
 - **Core Domain & Matching (`driveratlas-core`)**: 4-part Windows `DriverVersion` parsing/comparison/vendor formatting, PCI/USB/HDAUDIO/ACPI Hardware ID parser, PnP hardware/compatible ID rank matching, and `evaluate_device_candidates` comparison logic.
-- **Provider Discovery & Verified Downloader (`driveratlas-providers`)**: Native Windows Update Agent (WUA) COM provider, Microsoft Update Catalog, NVIDIA, and Intel providers with strict HTTPS domain allowlisting, 64 KB chunked streaming to `.part` files, SHA-256 verification, cancellation cleanup, and Authenticode checks.
-- **Local SQLite Cache (`driveratlas-storage`)**: WAL-mode SQLite persistence for scan snapshots and preferences.
-- **CLI (`driveratlas-cli`)**: `scan`, `info`, `history`, `bench`, `check`, and `download` commands.
-- **Native Desktop GUI (`driveratlas-desktop`)**: Slint Material Theme UI (Light & Dark) with software-renderer fallback, Master-Detail hardware inspector, Driver Updates comparison view, and Verified Downloads view.
+- **Provider Discovery & Verified Downloader (`driveratlas-providers`)**: Native WUA COM provider, Microsoft Update Catalog, NVIDIA, and Intel providers with strict HTTPS domain allowlisting, 64 KB chunked streaming to `.part` files, SHA-256 verification, cancellation cleanup, Authenticode checks, and `IntelligenceClient`.
+- **Reputation & Compatibility Engine (`driveratlas-reputation`)**: Report deduplication, Empirical-Bayes scoring across 5 weighted dimensions, evidence confidence separation, minimum-evidence gate (`Insufficient data`), CVE/CISA KEV overrides, hardware-specific personal compatibility checks (e.g., GPU + multi-monitor), and untrusted text signal extraction.
+- **Central Intelligence Server (`driveratlas-server`)**: Self-hostable modular monolith (`Axum` + `Tokio` + `SQLite WAL`) exposing `/health`, `/v1/reputation/query`, `/v1/reports`, and `/v1/ingest/text`.
+- **Local SQLite Cache (`driveratlas-storage`)**: WAL-mode SQLite persistence for scan snapshots, UI settings, and offline reputation caching.
+- **CLI (`driveratlas-cli`)**: `scan`, `info`, `history`, `bench`, `check`, `download`, and `intelligence` commands.
+- **Native Desktop GUI (`driveratlas-desktop`)**: Slint Material Theme UI (Light & Dark) with software-renderer fallback, Master-Detail hardware inspector, Driver Updates comparison, Verified Downloads, Driver Intelligence view, and configurable server endpoint in Settings (100% local-only by default).
 
 ## Benchmarks
 
@@ -22,8 +24,9 @@ Measured on Windows 11 Pro 26H2 (Build 26300.10251, x86_64, `Micro-Star Internat
 |---|---|---|
 | Hardware scan latency (240 devices, incl. catalog/Authenticode verification) | < 3,000 ms | **363 ms min / 381 ms median / 401 ms max** |
 | CLI process private memory (`driveratlas.exe bench`) | — | **4.73 MB** |
-| `driveratlas.exe` release binary size (Phase 2) | < 25 MB | **3.86 MB** (4,046,336 bytes) |
-| `driveratlas-desktop.exe` release binary size (Phase 2) | < 25 MB | **11.01 MB** (11,539,968 bytes) |
+| `driveratlas.exe` release binary size (Phase 3) | < 25 MB | **4.08 MB** (4,276,224 bytes) |
+| `driveratlas-desktop.exe` release binary size (Phase 3) | < 25 MB | **11.61 MB** (12,175,872 bytes) |
+| `driveratlas-server.exe` release binary size (Phase 3) | — | **3.08 MB** (3,225,088 bytes) |
 
 ## Building & Running
 
@@ -34,6 +37,13 @@ cargo run -p driveratlas-cli -- scan --save
 cargo run -p driveratlas-cli -- check
 cargo run -p driveratlas-cli -- bench --iterations 5
 cargo run -p driveratlas-desktop
+```
+
+Self-hosting the optional central intelligence server:
+
+```powershell
+cargo run -p driveratlas-server -- --bind 127.0.0.1:8787 --db driveratlas-server.db
+cargo run -p driveratlas-cli -- intelligence --server http://127.0.0.1:8787
 ```
 
 To preview mock intelligence/recommendation UI states during development:
