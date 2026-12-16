@@ -1,5 +1,15 @@
 import { Button, CheckBox, ComboBox, LineEdit, ListView, Palette, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
+import {
+    EmptyStateCard,
+    FilterChip,
+    InspectorField,
+    MetricTile,
+    NavItem,
+    SectionDivider,
+    StatusPill,
+    SurfaceCard
+} from "components.slint";
 
 export struct DeviceRow {
     instance-id: string,
@@ -80,99 +90,18 @@ export struct IntelligenceRow {
     source-label: string,
 }
 
-component StatusPill inherits Rectangle {
-    in property <string> text;
-    in property <int> level: 0;
-
-    height: 22px;
-    border-radius: 11px;
-    background: level == 0 ? Theme.status-green-bg
-              : level == 1 ? Theme.status-amber-bg
-              : level == 2 ? Theme.status-red-bg
-              : Theme.status-grey-bg;
-
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        alignment: center;
-        Text {
-            text: root.text;
-            font-size: 11px;
-            font-weight: 600;
-            vertical-alignment: center;
-            color: level == 0 ? Theme.status-green-fg
-                 : level == 1 ? Theme.status-amber-fg
-                 : level == 2 ? Theme.status-red-fg
-                 : Theme.status-grey-fg;
-        }
-    }
-}
-
-component NavItem inherits Rectangle {
-    in property <string> label;
-    in property <string> badge: "";
-    in property <bool> active: false;
-    callback clicked();
-
-    height: 36px;
-    border-radius: 18px;
-    background: active ? Theme.primary-container : transparent;
-
-    TouchArea {
-        clicked => { root.clicked(); }
-    }
-
-    HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 12px;
-        spacing: 8px;
-        Text {
-            text: root.label;
-            font-size: 13px;
-            font-weight: active ? 600 : 500;
-            vertical-alignment: center;
-            color: active ? Theme.on-primary-container : Theme.on-surface;
-            horizontal-stretch: 1;
-        }
-        if root.badge != "" : Text {
-            text: root.badge;
-            font-size: 11px;
-            font-weight: 600;
-            vertical-alignment: center;
-            color: active ? Theme.on-primary-container : Theme.on-surface-variant;
-        }
-    }
-}
-
-component InspectorField inherits VerticalLayout {
-    in property <string> label;
-    in property <string> value;
-    spacing: 2px;
-    Text {
-        text: root.label;
-        font-size: 11px;
-        font-weight: 600;
-        color: Theme.on-surface-variant;
-    }
-    Text {
-        text: root.value == "" ? "—" : root.value;
-        font-size: 12px;
-        color: Theme.on-surface;
-        wrap: word-wrap;
-    }
-}
-
 export component DriverAtlasWindow inherits Window {
     title: "DriverAtlas — Intelligent Driver Manager";
-    preferred-width: 1260px;
-    preferred-height: 780px;
-    min-width: 980px;
-    min-height: 620px;
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 1000px;
+    min-height: 640px;
     background: Theme.surface;
 
     // Navigation: 0=Overview, 1=Updates, 2=All Devices, 3=Intelligence, 4=Downloads, 5=Backup, 6=History, 7=Settings
     in-out property <int> active-tab: 0;
     in-out property <bool> dark-mode: true;
+    in-out property <bool> large-text: false;
     in-out property <bool> demo-mode: false;
     in-out property <bool> scanning: false;
     in-out property <bool> checking-updates: false;
@@ -181,6 +110,7 @@ export component DriverAtlasWindow inherits Window {
     in-out property <bool> multi-monitor-flag: false;
 
     in-out property <string> search-query: "";
+    in-out property <string> active-filter: "all";
     in-out property <string> selected-channel: "Stable";
     in-out property <int> selected-device-index: 0;
     in-out property <string> intelligence-server-url: "";
@@ -195,8 +125,10 @@ export component DriverAtlasWindow inherits Window {
     in-out property <string> db-path-text: "";
     in-out property <string> downloads-dir-text: "";
     in-out property <string> process-ram-text: "—";
+    in-out property <string> status-banner-text: "Ready · Shortcuts: Alt+1..8 switch tabs, F5 rescan, ↑/↓ navigate devices";
 
     in-out property <int> total-devices: 0;
+    in-out property <int> filtered-count: 0;
     in-out property <int> healthy-devices: 0;
     in-out property <int> issue-devices: 0;
     in-out property <int> missing-devices: 0;
@@ -245,9 +177,12 @@ export component DriverAtlasWindow inherits Window {
     callback download-requested(string, string, string);
     callback cancel-download-requested();
     callback inspect-instance-requested(string);
+    callback copy-hwid-requested();
     callback search-changed(string);
+    callback filter-changed(string);
     callback channel-changed(string);
     callback theme-toggled(bool);
+    callback large-text-toggled(bool);
     callback device-selected(int);
     callback tab-changed(int);
 
@@ -256,589 +191,374 @@ export component DriverAtlasWindow inherits Window {
         Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light;
     }
 
+    changed large-text => {
+        Theme.large-text = root.large-text;
+    }
+
     init => {
         Theme.dark-mode = root.dark-mode;
+        Theme.large-text = root.large-text;
         Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light;
     }
 
-    HorizontalLayout {
-        // Left Material Navigation Rail
-        Rectangle {
-            width: 196px;
-            background: Theme.surface-container-low;
-            border-width: 1px;
-            border-color: Theme.outline-variant;
-
-            VerticalLayout {
-                padding: 12px;
-                spacing: 4px;
-
-                VerticalLayout {
-                    padding-left: 8px;
-                    padding-bottom: 10px;
-                    spacing: 2px;
-                    Text {
-                        text: "DriverAtlas";
-                        font-size: 16px;
-                        font-weight: 700;
-                        color: Theme.on-surface;
-                    }
-                    Text {
-                        text: root.demo-mode ? "DEMO / MOCK PREVIEW" : "The right driver, not just latest";
-                        font-size: 10px;
-                        color: root.demo-mode ? Theme.status-amber-fg : Theme.on-surface-variant;
-                    }
-                }
-
-                NavItem {
-                    label: "Overview";
-                    active: root.active-tab == 0;
-                    clicked => { root.active-tab = 0; root.tab-changed(0); }
-                }
-                NavItem {
-                    label: "Driver Updates";
-                    badge: root.available-updates-count > 0 ? root.available-updates-count : "";
-                    active: root.active-tab == 1;
-                    clicked => { root.active-tab = 1; root.tab-changed(1); }
-                }
-                NavItem {
-                    label: "All Devices";
-                    badge: root.total-devices > 0 ? root.total-devices : "";
-                    active: root.active-tab == 2;
-                    clicked => { root.active-tab = 2; root.tab-changed(2); }
-                }
-                NavItem {
-                    label: "Driver Intelligence";
-                    active: root.active-tab == 3;
-                    clicked => { root.active-tab = 3; root.tab-changed(3); }
-                }
-                NavItem {
-                    label: "Downloads";
-                    badge: root.downloads.length > 0 ? root.downloads.length : "";
-                    active: root.active-tab == 4;
-                    clicked => { root.active-tab = 4; root.tab-changed(4); }
-                }
-                NavItem {
-                    label: "Backup & Restore";
-                    active: root.active-tab == 5;
-                    clicked => { root.active-tab = 5; root.tab-changed(5); }
-                }
-                NavItem {
-                    label: "History";
-                    active: root.active-tab == 6;
-                    clicked => { root.active-tab = 6; root.tab-changed(6); }
-                }
-                NavItem {
-                    label: "Settings";
-                    active: root.active-tab == 7;
-                    clicked => { root.active-tab = 7; root.tab-changed(7); }
-                }
-
-                Rectangle { vertical-stretch: 1; }
-
-                VerticalLayout {
-                    padding: 8px;
-                    spacing: 3px;
-                        Text {
-                            text: "Phase 3 · Community Intelligence";
-                            font-size: 11px;
-                            font-weight: 600;
-                            color: Theme.on-surface-variant;
-                        }
-                    Text {
-                        text: "RAM: " + root.process-ram-text;
-                        font-size: 11px;
-                        color: Theme.on-surface-variant;
-                    }
-                }
+    FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.F5) {
+                root.rescan-requested();
+                return accept;
             }
+            if (event.modifiers.alt) {
+                if (event.text == "1") { root.active-tab = 0; root.tab-changed(0); return accept; }
+                if (event.text == "2") { root.active-tab = 1; root.tab-changed(1); return accept; }
+                if (event.text == "3") { root.active-tab = 2; root.tab-changed(2); return accept; }
+                if (event.text == "4") { root.active-tab = 3; root.tab-changed(3); return accept; }
+                if (event.text == "5") { root.active-tab = 4; root.tab-changed(4); return accept; }
+                if (event.text == "6") { root.active-tab = 5; root.tab-changed(5); return accept; }
+                if (event.text == "7") { root.active-tab = 6; root.tab-changed(6); return accept; }
+                if (event.text == "8") { root.active-tab = 7; root.tab-changed(7); return accept; }
+            }
+            return reject;
         }
 
-        // Main Content Area
-        VerticalLayout {
-            horizontal-stretch: 1;
-
-            // Compact Top Material App Bar
+        HorizontalLayout {
+            // Left Material 3 Navigation Rail
             Rectangle {
-                height: 54px;
-                background: Theme.surface-container;
+                width: 214px;
+                background: Theme.surface-container-low;
                 border-width: 1px;
                 border-color: Theme.outline-variant;
 
-                HorizontalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
-                    spacing: 10px;
-                    alignment: stretch;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 4px;
 
-                    LineEdit {
-                        placeholder-text: "Search device, HWID, INF, or provider...";
-                        width: 260px;
-                        text <=> root.search-query;
-                        edited(txt) => { root.search-changed(txt); }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 6px;
-                        Text {
-                            text: "Channel:";
-                            font-size: 12px;
-                            color: Theme.on-surface-variant;
-                            vertical-alignment: center;
-                        }
-                        ComboBox {
-                            model: ["Stable", "Gaming", "Latest", "Security", "Custom"];
-                            current-value <=> root.selected-channel;
-                            width: 106px;
-                            selected(val) => { root.channel-changed(val); }
-                        }
-                    }
-
-                    Rectangle { horizontal-stretch: 1; }
-
-                    StatusPill {
-                        text: root.total-devices + " devices";
-                        level: 3;
-                    }
-                    if root.issue-devices > 0 : StatusPill {
-                        text: root.issue-devices + " issues";
-                        level: 2;
-                    }
-                    if root.issue-devices == 0 && root.total-devices > 0 : StatusPill {
-                        text: "All healthy";
-                        level: 0;
-                    }
-
-                    Button {
-                        text: root.checking-updates ? "Checking..." : "Check Updates";
-                        enabled: !root.checking-updates && !root.scanning;
-                        clicked => {
-                            root.active-tab = 1;
-                            root.check-updates-requested();
-                        }
-                    }
-
-                    Button {
-                        text: root.scanning ? "Scanning..." : "Rescan";
-                        enabled: !root.scanning;
-                        clicked => { root.rescan-requested(); }
-                    }
-
-                    Button {
-                        text: root.dark-mode ? "Light" : "Dark";
-                        clicked => {
-                            root.dark-mode = !root.dark-mode;
-                            root.theme-toggled(root.dark-mode);
-                        }
-                    }
-                }
-            }
-
-            // TAB 0: OVERVIEW (Compact Triage Summary)
-            if root.active-tab == 0 : VerticalLayout {
-                padding: 16px;
-                spacing: 12px;
-                vertical-stretch: 1;
-
-                if root.demo-mode : Rectangle {
-                    height: 34px;
-                    border-radius: 8px;
-                    background: Theme.status-amber-bg;
-                    HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 12px;
-                        Text {
-                            text: "DEMO MODE ACTIVE: Hardware inventory is live from your PC; reputation scores shown in Inspector are clearly labeled mock previews.";
-                            font-size: 12px;
-                            font-weight: 600;
-                            color: Theme.status-amber-fg;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
-
-                Rectangle {
-                    border-radius: 10px;
-                    background: Theme.surface-container;
-                    border-width: 1px;
-                    border-color: Theme.outline-variant;
-
-                    HorizontalLayout {
-                        padding: 14px;
-                        spacing: 24px;
-                        VerticalLayout {
-                            spacing: 3px;
-                            horizontal-stretch: 1;
-                            Text {
-                                text: root.hardware-summary;
-                                font-size: 14px;
-                                font-weight: 700;
-                                color: Theme.on-surface;
-                            }
-                            Text {
-                                text: root.os-summary + " · " + root.hvci-summary;
-                                font-size: 12px;
-                                color: Theme.on-surface-variant;
-                            }
-                        }
-                        VerticalLayout {
-                            spacing: 3px;
-                            alignment: center;
-                            Text {
-                                text: root.last-scan-summary;
-                                font-size: 12px;
-                                color: Theme.on-surface-variant;
-                                horizontal-alignment: right;
-                            }
-                            Text {
-                                text: "OEM DCH packages: " + root.oem-dch-count;
-                                font-size: 11px;
-                                color: Theme.on-surface-variant;
-                                horizontal-alignment: right;
-                            }
-                        }
-                    }
-                }
-
-                HorizontalLayout {
-                    spacing: 10px;
-                    height: 62px;
-
-                    Rectangle {
-                        border-radius: 10px;
-                        background: Theme.surface-container;
-                        border-width: 1px;
-                        border-color: Theme.outline-variant;
-                        horizontal-stretch: 1;
-                        VerticalLayout {
-                            padding: 10px;
-                            spacing: 2px;
-                            Text { text: "Detected Devices"; font-size: 11px; color: Theme.on-surface-variant; }
-                            Text { text: root.total-devices; font-size: 18px; font-weight: 700; color: Theme.on-surface; }
-                        }
-                    }
-                    Rectangle {
-                        border-radius: 10px;
-                        background: Theme.surface-container;
-                        border-width: 1px;
-                        border-color: Theme.outline-variant;
-                        horizontal-stretch: 1;
-                        VerticalLayout {
-                            padding: 10px;
-                            spacing: 2px;
-                            Text { text: "Healthy Drivers"; font-size: 11px; color: Theme.on-surface-variant; }
-                            Text { text: root.healthy-devices; font-size: 18px; font-weight: 700; color: Theme.status-green-fg; }
-                        }
-                    }
-                    Rectangle {
-                        border-radius: 10px;
-                        background: Theme.surface-container;
-                        border-width: 1px;
-                        border-color: Theme.outline-variant;
-                        horizontal-stretch: 1;
-                        VerticalLayout {
-                            padding: 10px;
-                            spacing: 2px;
-                            Text { text: "Warnings / Errors"; font-size: 11px; color: Theme.on-surface-variant; }
-                            Text {
-                                text: root.issue-devices;
-                                font-size: 18px;
-                                font-weight: 700;
-                                color: root.issue-devices > 0 ? Theme.status-red-fg : Theme.on-surface;
-                            }
-                        }
-                    }
-                    Rectangle {
-                        border-radius: 10px;
-                        background: Theme.surface-container;
-                        border-width: 1px;
-                        border-color: Theme.outline-variant;
-                        horizontal-stretch: 1;
-                        VerticalLayout {
-                            padding: 10px;
-                            spacing: 2px;
-                            Text { text: "Missing Drivers"; font-size: 11px; color: Theme.on-surface-variant; }
-                            Text {
-                                text: root.missing-devices;
-                                font-size: 18px;
-                                font-weight: 700;
-                                color: root.missing-devices > 0 ? Theme.status-amber-fg : Theme.on-surface;
-                            }
-                        }
-                    }
-                }
-
-                HorizontalLayout {
-                    Text {
-                        text: "Key Hardware & Attention Queue (click any row to inspect)";
-                        font-size: 13px;
-                        font-weight: 600;
-                        color: Theme.on-surface;
-                        horizontal-stretch: 1;
-                    }
-                    Button {
-                        text: "Open Full Inspector →";
-                        clicked => { root.active-tab = 2; }
-                    }
-                }
-
-                Rectangle {
-                    border-radius: 10px;
-                    background: Theme.surface-container;
-                    border-width: 1px;
-                    border-color: Theme.outline-variant;
-                    vertical-stretch: 1;
-
-                    ListView {
-                        for dev[idx] in root.devices : Rectangle {
-                            height: 44px;
-                            background: idx == root.selected-device-index ? Theme.surface-selected : transparent;
-
-                            TouchArea {
-                                clicked => {
-                                    root.selected-device-index = idx;
-                                    root.device-selected(idx);
-                                    root.active-tab = 2;
-                                }
-                            }
-
-                            HorizontalLayout {
-                                padding-left: 12px;
-                                padding-right: 12px;
-                                spacing: 10px;
-
-                                VerticalLayout {
-                                    horizontal-stretch: 2;
-                                    alignment: center;
-                                    Text {
-                                        text: dev.name;
-                                        font-size: 12px;
-                                        font-weight: 600;
-                                        color: Theme.on-surface;
-                                        overflow: elide;
-                                    }
-                                    Text {
-                                        text: dev.class-label + " · " + dev.package-type;
-                                        font-size: 10px;
-                                        color: Theme.on-surface-variant;
-                                    }
-                                }
-                                Text {
-                                    text: dev.installed-version;
-                                    font-size: 12px;
-                                    color: Theme.on-surface;
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: dev.provider;
-                                    font-size: 11px;
-                                    color: Theme.on-surface-variant;
-                                    vertical-alignment: center;
-                                    width: 140px;
-                                    overflow: elide;
-                                }
-                                VerticalLayout {
-                                    alignment: center;
-                                    StatusPill {
-                                        text: dev.status-label;
-                                        level: dev.status-level;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // TAB 1: DRIVER UPDATES (Phase 2 Discovery & Version Comparison)
-            if root.active-tab == 1 : VerticalLayout {
-                padding: 16px;
-                spacing: 12px;
-                vertical-stretch: 1;
-
-                HorizontalLayout {
-                    spacing: 12px;
                     VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 2px;
+                        padding-left: 10px;
+                        padding-bottom: 12px;
+                        spacing: 3px;
                         Text {
-                            text: "Driver Discovery & Version Comparison";
-                            font-size: 15px;
+                            text: "DriverAtlas";
+                            font-size: Theme.font-title;
                             font-weight: 700;
                             color: Theme.on-surface;
                         }
                         Text {
-                            text: root.update-check-summary;
-                            font-size: 12px;
-                            color: Theme.on-surface-variant;
-                            wrap: word-wrap;
+                            text: root.demo-mode ? "DEMO / MOCK PREVIEW" : "The right driver, not just latest";
+                            font-size: Theme.font-caption;
+                            color: root.demo-mode ? Theme.status-amber-fg : Theme.on-surface-variant;
                         }
                     }
-                    Button {
-                        text: root.checking-updates ? "Querying Providers..." : "Check Official Providers";
-                        enabled: !root.checking-updates && !root.scanning;
-                        clicked => { root.check-updates-requested(); }
-                    }
-                }
 
-                Rectangle {
-                    border-radius: 10px;
-                    background: Theme.surface-container;
-                    border-width: 1px;
-                    border-color: Theme.outline-variant;
-                    vertical-stretch: 1;
+                    NavItem {
+                        label: "Overview";
+                        active: root.active-tab == 0;
+                        clicked => { root.active-tab = 0; root.tab-changed(0); }
+                    }
+                    NavItem {
+                        label: "Driver Updates";
+                        badge: root.available-updates-count > 0 ? root.available-updates-count : "";
+                        active: root.active-tab == 1;
+                        clicked => { root.active-tab = 1; root.tab-changed(1); }
+                    }
+                    NavItem {
+                        label: "All Devices";
+                        badge: root.total-devices > 0 ? root.total-devices : "";
+                        active: root.active-tab == 2;
+                        clicked => { root.active-tab = 2; root.tab-changed(2); }
+                    }
+                    NavItem {
+                        label: "Driver Intelligence";
+                        active: root.active-tab == 3;
+                        clicked => { root.active-tab = 3; root.tab-changed(3); }
+                    }
+                    NavItem {
+                        label: "Downloads";
+                        badge: root.downloads.length > 0 ? root.downloads.length : "";
+                        active: root.active-tab == 4;
+                        clicked => { root.active-tab = 4; root.tab-changed(4); }
+                    }
+                    NavItem {
+                        label: "Backup & Restore";
+                        active: root.active-tab == 5;
+                        clicked => { root.active-tab = 5; root.tab-changed(5); }
+                    }
+                    NavItem {
+                        label: "History";
+                        active: root.active-tab == 6;
+                        clicked => { root.active-tab = 6; root.tab-changed(6); }
+                    }
+                    NavItem {
+                        label: "Settings";
+                        active: root.active-tab == 7;
+                        clicked => { root.active-tab = 7; root.tab-changed(7); }
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+
+                    SectionDivider {}
 
                     VerticalLayout {
-                        Rectangle {
-                            height: 32px;
-                            background: Theme.surface-container-low;
-                            HorizontalLayout {
-                                padding-left: 12px;
-                                padding-right: 12px;
-                                spacing: 8px;
-                                Text { text: "Device & Comparison"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; horizontal-stretch: 3; vertical-alignment: center; }
-                                Text { text: "Installed"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; width: 120px; vertical-alignment: center; }
-                                Text { text: "Recommended / Latest"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; width: 140px; vertical-alignment: center; }
-                                Text { text: "Provider"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; width: 120px; vertical-alignment: center; }
-                                Text { text: "State & Action"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; width: 220px; vertical-alignment: center; }
-                            }
+                        padding: 8px;
+                        spacing: 4px;
+                        Text {
+                            text: "Local Engine · WCAG AA/AAA";
+                            font-size: Theme.font-caption;
+                            font-weight: 600;
+                            color: Theme.on-surface-variant;
                         }
-
-                        ListView {
-                            vertical-stretch: 1;
-                            for upd in root.updates : Rectangle {
-                                height: 54px;
-                                HorizontalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    spacing: 8px;
-
-                                    VerticalLayout {
-                                        horizontal-stretch: 3;
-                                        alignment: center;
-                                        Text { text: upd.device-name; font-size: 12px; font-weight: 600; color: Theme.on-surface; overflow: elide; }
-                                        Text { text: upd.reason; font-size: 10px; color: Theme.on-surface-variant; overflow: elide; }
-                                    }
-                                    Text { text: upd.installed-version; font-size: 11px; color: Theme.on-surface; width: 120px; vertical-alignment: center; overflow: elide; }
-                                    Text {
-                                        text: upd.recommended-version + " / " + upd.latest-version;
-                                        font-size: 11px;
-                                        color: Theme.on-surface;
-                                        width: 140px;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-                                    VerticalLayout {
-                                        width: 120px;
-                                        alignment: center;
-                                        Text { text: upd.provider-label; font-size: 11px; color: Theme.on-surface-variant; overflow: elide; }
-                                        if upd.size-label != "" : Text { text: upd.size-label; font-size: 10px; color: Theme.on-surface-variant; }
-                                    }
-                                    HorizontalLayout {
-                                        width: 220px;
-                                        spacing: 6px;
-                                        alignment: end;
-                                        VerticalLayout {
-                                            alignment: center;
-                                            StatusPill {
-                                                text: upd.status-label;
-                                                level: upd.status-level;
-                                            }
-                                        }
-                                        if upd.download-url != "" : Button {
-                                            text: "Download";
-                                            enabled: !root.downloading;
-                                            clicked => {
-                                                root.download-requested(upd.provider-slug, upd.download-url, upd.device-name);
-                                                root.active-tab = 4;
-                                            }
-                                        }
-                                        Button {
-                                            text: "Inspect";
-                                            clicked => {
-                                                root.inspect-instance-requested(upd.instance-id);
-                                                root.active-tab = 2;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                        Text {
+                            text: "Private RAM: " + root.process-ram-text;
+                            font-size: Theme.font-caption;
+                            color: Theme.on-surface-variant;
                         }
                     }
                 }
             }
 
-            // TAB 2: ALL DEVICES (Concept A: Master-Detail Material Inspector)
-            if root.active-tab == 2 : HorizontalLayout {
-                vertical-stretch: 1;
-                padding: 12px;
-                spacing: 12px;
+            // Main Workspace Column
+            VerticalLayout {
+                horizontal-stretch: 1;
 
+                // Compact Top Material App Bar
                 Rectangle {
-                    horizontal-stretch: 3;
-                    border-radius: 10px;
+                    height: 58px;
                     background: Theme.surface-container;
                     border-width: 1px;
                     border-color: Theme.outline-variant;
 
-                    VerticalLayout {
-                        Rectangle {
-                            height: 32px;
-                            background: Theme.surface-container-low;
-                            HorizontalLayout {
-                                padding-left: 12px;
-                                padding-right: 12px;
-                                spacing: 8px;
-                                Text { text: "Device"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; horizontal-stretch: 2; vertical-alignment: center; }
-                                Text { text: "Installed"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; horizontal-stretch: 1; vertical-alignment: center; }
-                                Text { text: "Rec / Latest"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; width: 120px; vertical-alignment: center; }
-                                Text { text: "Status"; font-size: 11px; font-weight: 600; color: Theme.on-surface-variant; width: 124px; vertical-alignment: center; }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 10px;
+                        alignment: stretch;
+
+                        LineEdit {
+                            placeholder-text: "Search device, HWID, INF, or provider...";
+                            width: 270px;
+                            accessible-label: "Search devices";
+                            text <=> root.search-query;
+                            edited(txt) => { root.search-changed(txt); }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text {
+                                text: "Channel:";
+                                font-size: Theme.font-caption;
+                                font-weight: 600;
+                                color: Theme.on-surface-variant;
+                                vertical-alignment: center;
+                            }
+                            ComboBox {
+                                model: ["Stable", "Gaming", "Latest", "Security", "Custom"];
+                                current-value <=> root.selected-channel;
+                                width: 112px;
+                                accessible-label: "Recommendation channel";
+                                selected(val) => { root.channel-changed(val); }
                             }
                         }
 
-                        ListView {
-                            vertical-stretch: 1;
-                            for dev[idx] in root.devices : Rectangle {
-                                height: 42px;
-                                background: idx == root.selected-device-index ? Theme.surface-selected : transparent;
+                        Rectangle { horizontal-stretch: 1; }
 
-                                TouchArea {
+                        StatusPill {
+                            text: root.total-devices + " devices";
+                            level: 3;
+                        }
+                        if root.issue-devices > 0 : StatusPill {
+                            text: root.issue-devices + " issues";
+                            level: 2;
+                        }
+                        if root.issue-devices == 0 && root.total-devices > 0 : StatusPill {
+                            text: "All healthy";
+                            level: 0;
+                        }
+
+                        Button {
+                            text: root.checking-updates ? "Checking..." : "Check Updates";
+                            enabled: !root.checking-updates && !root.scanning;
+                            clicked => {
+                                root.active-tab = 1;
+                                root.check-updates-requested();
+                            }
+                        }
+
+                        Button {
+                            text: root.scanning ? "Scanning..." : "Rescan";
+                            enabled: !root.scanning;
+                            clicked => { root.rescan-requested(); }
+                        }
+
+                        Button {
+                            text: root.dark-mode ? "Light" : "Dark";
+                            clicked => {
+                                root.dark-mode = !root.dark-mode;
+                                root.theme-toggled(root.dark-mode);
+                            }
+                        }
+                    }
+                }
+
+                // TAB 0: OVERVIEW
+                if root.active-tab == 0 : VerticalLayout {
+                    padding: 16px;
+                    spacing: 14px;
+                    vertical-stretch: 1;
+
+                    if root.demo-mode : Rectangle {
+                        height: 38px;
+                        border-radius: 10px;
+                        background: Theme.status-amber-bg;
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            Text {
+                                text: "▲ DEMO MODE ACTIVE: Hardware inventory is live; reputation previews in Inspector use clearly labeled mock data.";
+                                font-size: Theme.font-caption;
+                                font-weight: 600;
+                                color: Theme.status-amber-fg;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    SurfaceCard {
+                        HorizontalLayout {
+                            padding: 14px;
+                            spacing: 24px;
+                            VerticalLayout {
+                                spacing: 4px;
+                                horizontal-stretch: 1;
+                                Text {
+                                    text: root.hardware-summary;
+                                    font-size: Theme.font-subtitle;
+                                    font-weight: 700;
+                                    color: Theme.on-surface;
+                                }
+                                Text {
+                                    text: root.os-summary + " · " + root.hvci-summary;
+                                    font-size: Theme.font-caption;
+                                    color: Theme.on-surface-variant;
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 4px;
+                                alignment: center;
+                                Text {
+                                    text: root.last-scan-summary;
+                                    font-size: Theme.font-caption;
+                                    color: Theme.on-surface-variant;
+                                    horizontal-alignment: right;
+                                }
+                                Text {
+                                    text: "OEM DCH packages: " + root.oem-dch-count;
+                                    font-size: Theme.font-caption;
+                                    color: Theme.on-surface-variant;
+                                    horizontal-alignment: right;
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        MetricTile {
+                            label: "Detected Devices";
+                            value: root.total-devices;
+                            horizontal-stretch: 1;
+                        }
+                        MetricTile {
+                            label: "Healthy Drivers";
+                            value: root.healthy-devices;
+                            value-color: Theme.status-green-fg;
+                            horizontal-stretch: 1;
+                        }
+                        MetricTile {
+                            label: "Warnings / Errors";
+                            value: root.issue-devices;
+                            value-color: root.issue-devices > 0 ? Theme.status-red-fg : Theme.on-surface;
+                            horizontal-stretch: 1;
+                        }
+                        MetricTile {
+                            label: "Missing Drivers";
+                            value: root.missing-devices;
+                            value-color: root.missing-devices > 0 ? Theme.status-amber-fg : Theme.on-surface;
+                            horizontal-stretch: 1;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        Text {
+                            text: "Attention Queue & Key Hardware";
+                            font-size: Theme.font-subtitle;
+                            font-weight: 700;
+                            color: Theme.on-surface;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        Button {
+                            text: "Open Full Inspector →";
+                            clicked => { root.active-tab = 2; }
+                        }
+                    }
+
+                    SurfaceCard {
+                        vertical-stretch: 1;
+                        ListView {
+                            for dev[idx] in root.devices : Rectangle {
+                                height: 50px;
+                                background: idx == root.selected-device-index ? Theme.surface-selected
+                                          : row-touch.has-hover ? Theme.surface-hover
+                                          : transparent;
+                                animate background { duration: 120ms; easing: ease-out; }
+
+                                row-touch := TouchArea {
+                                    mouse-cursor: pointer;
                                     clicked => {
                                         root.selected-device-index = idx;
                                         root.device-selected(idx);
+                                        root.active-tab = 2;
                                     }
                                 }
 
                                 HorizontalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    spacing: 8px;
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 12px;
+
                                     VerticalLayout {
                                         horizontal-stretch: 2;
                                         alignment: center;
-                                        Text { text: dev.name; font-size: 12px; font-weight: 500; color: Theme.on-surface; overflow: elide; }
-                                        Text { text: dev.class-label + " · " + dev.inf-path; font-size: 10px; color: Theme.on-surface-variant; overflow: elide; }
+                                        spacing: 2px;
+                                        Text {
+                                            text: dev.name;
+                                            font-size: Theme.font-body;
+                                            font-weight: 600;
+                                            color: Theme.on-surface;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: dev.class-label + " · " + dev.package-type;
+                                            font-size: Theme.font-caption;
+                                            color: Theme.on-surface-variant;
+                                        }
                                     }
                                     Text {
                                         text: dev.installed-version;
-                                        font-size: 11px;
+                                        font-size: Theme.font-body;
                                         color: Theme.on-surface;
-                                        horizontal-stretch: 1;
                                         vertical-alignment: center;
+                                        horizontal-stretch: 1;
                                         overflow: elide;
                                     }
                                     Text {
-                                        text: dev.recommended-version + " / " + dev.latest-version;
-                                        font-size: 11px;
+                                        text: dev.provider;
+                                        font-size: Theme.font-caption;
                                         color: Theme.on-surface-variant;
-                                        width: 120px;
                                         vertical-alignment: center;
+                                        width: 150px;
                                         overflow: elide;
                                     }
                                     VerticalLayout {
-                                        width: 124px;
                                         alignment: center;
                                         StatusPill {
                                             text: dev.status-label;
@@ -851,425 +571,718 @@ export component DriverAtlasWindow inherits Window {
                     }
                 }
 
-                // Right Material Inspector Drawer
-                Rectangle {
-                    width: 372px;
-                    border-radius: 10px;
-                    background: Theme.surface-container;
-                    border-width: 1px;
-                    border-color: Theme.outline-variant;
+                // TAB 1: DRIVER UPDATES
+                if root.active-tab == 1 : VerticalLayout {
+                    padding: 16px;
+                    spacing: 14px;
+                    vertical-stretch: 1;
 
-                    ScrollView {
+                    HorizontalLayout {
+                        spacing: 12px;
                         VerticalLayout {
-                            padding: 14px;
-                            spacing: 10px;
-
+                            horizontal-stretch: 1;
+                            spacing: 3px;
                             Text {
-                                text: root.current-device.name;
-                                font-size: 15px;
+                                text: "Driver Discovery & Version Comparison";
+                                font-size: Theme.font-title;
                                 font-weight: 700;
                                 color: Theme.on-surface;
+                            }
+                            Text {
+                                text: root.update-check-summary;
+                                font-size: Theme.font-caption;
+                                color: Theme.on-surface-variant;
                                 wrap: word-wrap;
                             }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                StatusPill {
-                                    text: root.current-device.status-label;
-                                    level: root.current-device.status-level;
-                                }
-                                StatusPill {
-                                    text: root.current-device.package-type;
-                                    level: 3;
+                        }
+                        Button {
+                            text: root.checking-updates ? "Querying Providers..." : "Check Official Providers";
+                            enabled: !root.checking-updates && !root.scanning;
+                            clicked => { root.check-updates-requested(); }
+                        }
+                    }
+
+                    if root.updates.length == 0 : EmptyStateCard {
+                        vertical-stretch: 1;
+                        title: root.checking-updates ? "Checking Official Driver Feeds..." : "No Update Check Run Yet";
+                        body: "Click 'Check Official Providers' to query Windows Update Agent, NVIDIA, Intel, and Microsoft Update Catalog for compatible releases.";
+                    }
+
+                    if root.updates.length > 0 : SurfaceCard {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            Rectangle {
+                                height: 36px;
+                                background: Theme.surface-container-low;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 10px;
+                                    Text { text: "Device & Comparison"; font-size: Theme.font-caption; font-weight: 700; color: Theme.on-surface-variant; horizontal-stretch: 3; vertical-alignment: center; }
+                                    Text { text: "Installed"; font-size: Theme.font-caption; font-weight: 700; color: Theme.on-surface-variant; width: 125px; vertical-alignment: center; }
+                                    Text { text: "Rec / Latest"; font-size: Theme.font-caption; font-weight: 700; color: Theme.on-surface-variant; width: 140px; vertical-alignment: center; }
+                                    Text { text: "Provider"; font-size: Theme.font-caption; font-weight: 700; color: Theme.on-surface-variant; width: 125px; vertical-alignment: center; }
+                                    Text { text: "Status & Action"; font-size: Theme.font-caption; font-weight: 700; color: Theme.on-surface-variant; width: 240px; vertical-alignment: center; }
                                 }
                             }
 
-                            if root.current-device.problem-detail != "" : Rectangle {
-                                border-radius: 8px;
-                                background: Theme.status-red-bg;
-                                VerticalLayout {
-                                    padding: 10px;
-                                    Text {
-                                        text: root.current-device.problem-detail;
-                                        font-size: 11px;
-                                        font-weight: 600;
-                                        color: Theme.status-red-fg;
-                                        wrap: word-wrap;
-                                    }
-                                }
-                            }
+                            ListView {
+                                vertical-stretch: 1;
+                                for upd in root.updates : Rectangle {
+                                    height: 58px;
+                                    background: upd-touch.has-hover ? Theme.surface-hover : transparent;
+                                    animate background { duration: 120ms; easing: ease-out; }
 
-                            if root.current-device.compat-warning != "" : Rectangle {
-                                border-radius: 8px;
-                                background: Theme.status-amber-bg;
-                                VerticalLayout {
-                                    padding: 10px;
-                                    Text {
-                                        text: root.current-device.compat-warning;
-                                        font-size: 11px;
-                                        color: Theme.status-amber-fg;
-                                        wrap: word-wrap;
-                                    }
-                                }
-                            }
+                                    upd-touch := TouchArea {}
 
-                            if root.current-device.comparison-reason != "" : Rectangle {
-                                border-radius: 8px;
-                                background: Theme.surface-container-high;
-                                VerticalLayout {
-                                    padding: 10px;
-                                    spacing: 6px;
-                                    Text {
-                                        text: "Version Comparison (" + root.current-device.provider-label + ")";
-                                        font-size: 11px;
-                                        font-weight: 700;
-                                        color: Theme.on-surface;
-                                    }
-                                    Text {
-                                        text: "Installed: " + root.current-device.installed-version + " | Rec: " + root.current-device.recommended-version + " | Latest: " + root.current-device.latest-version;
-                                        font-size: 11px;
-                                        color: Theme.on-surface;
-                                        wrap: word-wrap;
-                                    }
-                                    Text {
-                                        text: root.current-device.comparison-reason;
-                                        font-size: 11px;
-                                        color: Theme.on-surface-variant;
-                                        wrap: word-wrap;
-                                    }
-                                    if root.current-device.download-url != "" : Button {
-                                        text: root.downloading ? "Download in progress..." : "Download & Verify Official Package";
-                                        enabled: !root.downloading;
-                                        clicked => {
-                                            root.download-requested(
-                                                root.current-device.provider-slug,
-                                                root.current-device.download-url,
-                                                root.current-device.name
-                                            );
-                                            root.active-tab = 4;
+                                    HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 14px;
+                                        spacing: 10px;
+
+                                        VerticalLayout {
+                                            horizontal-stretch: 3;
+                                            alignment: center;
+                                            spacing: 2px;
+                                            Text { text: upd.device-name; font-size: Theme.font-body; font-weight: 600; color: Theme.on-surface; overflow: elide; }
+                                            Text { text: upd.reason; font-size: Theme.font-caption; color: Theme.on-surface-variant; overflow: elide; }
+                                        }
+                                        Text { text: upd.installed-version; font-size: Theme.font-caption; color: Theme.on-surface; width: 125px; vertical-alignment: center; overflow: elide; }
+                                        Text {
+                                            text: upd.recommended-version + " / " + upd.latest-version;
+                                            font-size: Theme.font-caption;
+                                            color: Theme.on-surface;
+                                            width: 140px;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        VerticalLayout {
+                                            width: 125px;
+                                            alignment: center;
+                                            Text { text: upd.provider-label; font-size: Theme.font-caption; color: Theme.on-surface-variant; overflow: elide; }
+                                            if upd.size-label != "" : Text { text: upd.size-label; font-size: Theme.font-caption; color: Theme.on-surface-variant; }
+                                        }
+                                        HorizontalLayout {
+                                            width: 240px;
+                                            spacing: 6px;
+                                            alignment: end;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                StatusPill {
+                                                    text: upd.status-label;
+                                                    level: upd.status-level;
+                                                }
+                                            }
+                                            if upd.download-url != "" : Button {
+                                                text: "Download";
+                                                enabled: !root.downloading;
+                                                clicked => {
+                                                    root.download-requested(upd.provider-slug, upd.download-url, upd.device-name);
+                                                    root.active-tab = 4;
+                                                }
+                                            }
+                                            Button {
+                                                text: "Inspect";
+                                                clicked => {
+                                                    root.inspect-instance-requested(upd.instance-id);
+                                                    root.active-tab = 2;
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
-
-                            if root.current-device.demo-notes != "" : Rectangle {
-                                border-radius: 8px;
-                                background: Theme.primary-container;
-                                VerticalLayout {
-                                    padding: 10px;
-                                    Text {
-                                        text: root.current-device.demo-notes;
-                                        font-size: 11px;
-                                        color: Theme.on-primary-container;
-                                        wrap: word-wrap;
-                                    }
-                                }
-                            }
-
-                            Rectangle { height: 1px; background: Theme.outline-variant; }
-
-                            InspectorField { label: "Installed Version"; value: root.current-device.installed-version; }
-                            InspectorField { label: "Driver Date"; value: root.current-device.driver-date; }
-                            InspectorField { label: "Provider / Manufacturer"; value: root.current-device.provider + " / " + root.current-device.manufacturer; }
-                            InspectorField { label: "Signature Status"; value: root.current-device.signature-status; }
-                            InspectorField { label: "INF Path"; value: root.current-device.inf-path; }
-                            if root.current-device.extended-infs != "" : InspectorField {
-                                label: "OEM Extension / Config IDs";
-                                value: root.current-device.extended-infs;
-                            }
-                            if root.current-device.pci-summary != "" : InspectorField {
-                                label: "Parsed Bus / Vendor / Device ID";
-                                value: root.current-device.pci-summary;
-                            }
-                            InspectorField { label: "Device Instance ID"; value: root.current-device.instance-id; }
-                            InspectorField { label: "Hardware IDs"; value: root.current-device.hardware-ids; }
-                            if root.current-device.compatible-ids != "" : InspectorField {
-                                label: "Compatible IDs";
-                                value: root.current-device.compatible-ids;
-                            }
                         }
                     }
                 }
-            }
 
-            // TAB 4: DOWNLOADS (Phase 2 Streaming & Verification)
-            if root.active-tab == 4 : VerticalLayout {
-                padding: 16px;
-                spacing: 12px;
-                vertical-stretch: 1;
-
-                HorizontalLayout {
-                    spacing: 12px;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 2px;
-                        Text {
-                            text: "Verified Driver Downloads";
-                            font-size: 15px;
-                            font-weight: 700;
-                            color: Theme.on-surface;
-                        }
-                        Text {
-                            text: "Allowlisted HTTPS downloads streamed directly to disk: " + root.downloads-dir-text;
-                            font-size: 12px;
-                            color: Theme.on-surface-variant;
-                        }
-                    }
-                    if root.downloading : Button {
-                        text: "Cancel Download";
-                        clicked => { root.cancel-download-requested(); }
-                    }
-                }
-
-                Rectangle {
-                    border-radius: 10px;
-                    background: Theme.surface-container;
-                    border-width: 1px;
-                    border-color: Theme.outline-variant;
+                // TAB 2: ALL DEVICES (Master-Detail Material Inspector with Filter Chips & Keyboard Nav)
+                if root.active-tab == 2 : VerticalLayout {
                     vertical-stretch: 1;
+                    padding: 14px;
+                    spacing: 10px;
 
-                    if root.downloads.length == 0 : VerticalLayout {
-                        padding: 24px;
-                        alignment: center;
-                        Text {
-                            text: "No downloads started yet. Use 'Check Updates' or select a device with a verified official download link.";
-                            font-size: 13px;
-                            color: Theme.on-surface-variant;
-                            horizontal-alignment: center;
-                        }
-                    }
-
-                    if root.downloads.length > 0 : ListView {
-                        for dl in root.downloads : Rectangle {
-                            height: 82px;
-                            VerticalLayout {
-                                padding: 12px;
-                                spacing: 4px;
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    Text { text: dl.title + " (" + dl.provider-label + ")"; font-size: 12px; font-weight: 600; color: Theme.on-surface; horizontal-stretch: 1; }
-                                    Text { text: dl.progress-text; font-size: 11px; color: Theme.on-surface-variant; }
-                                    StatusPill { text: dl.status-label; level: dl.status-level; }
-                                }
-                                Text {
-                                    text: "SHA-256: " + (dl.sha256-hex == "" ? "Computing..." : dl.sha256-hex) + " | Signature: " + dl.signature-status;
-                                    font-size: 11px;
-                                    color: Theme.on-surface-variant;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: dl.file-path == "" ? "Downloading to temporary .part file..." : dl.file-path;
-                                    font-size: 10px;
-                                    color: Theme.on-surface-variant;
-                                    overflow: elide;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // TAB 6: HISTORY
-            if root.active-tab == 6 : VerticalLayout {
-                padding: 16px;
-                spacing: 12px;
-                vertical-stretch: 1;
-
-                Text {
-                    text: "Local Scan History (SQLite)";
-                    font-size: 15px;
-                    font-weight: 700;
-                    color: Theme.on-surface;
-                }
-
-                Rectangle {
-                    border-radius: 10px;
-                    background: Theme.surface-container;
-                    border-width: 1px;
-                    border-color: Theme.outline-variant;
-                    vertical-stretch: 1;
-
-                    ListView {
-                        for h in root.history-rows : Rectangle {
-                            height: 40px;
-                            HorizontalLayout {
-                                padding-left: 14px;
-                                padding-right: 14px;
-                                spacing: 12px;
-                                Text { text: h.scan-id; font-size: 12px; font-weight: 600; color: Theme.on-surface; width: 140px; vertical-alignment: center; }
-                                Text { text: h.timestamp; font-size: 12px; color: Theme.on-surface-variant; horizontal-stretch: 1; vertical-alignment: center; }
-                                Text { text: h.duration; font-size: 12px; color: Theme.on-surface; width: 80px; vertical-alignment: center; }
-                                Text { text: h.devices + " devices"; font-size: 12px; color: Theme.on-surface; width: 90px; vertical-alignment: center; }
-                                StatusPill {
-                                    text: h.issues + " issues";
-                                    level: h.issues > 0 ? 2 : 0;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // TAB 3: DRIVER INTELLIGENCE (Phase 3 Community & Hardware-Specific Scoring)
-            if root.active-tab == 3 : VerticalLayout {
-                padding: 16px;
-                spacing: 12px;
-                vertical-stretch: 1;
-
-                HorizontalLayout {
-                    spacing: 12px;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 2px;
-                        Text {
-                            text: "Driver Intelligence & Compatibility";
-                            font-size: 15px;
-                            font-weight: 700;
-                            color: Theme.on-surface;
-                        }
-                        Text {
-                            text: root.intelligence-status-text;
-                            font-size: 12px;
-                            color: Theme.on-surface-variant;
-                            wrap: word-wrap;
-                        }
-                    }
-                    if root.intelligence-server-url == "" : Button {
-                        text: "Configure Endpoint";
-                        clicked => { root.active-tab = 7; }
-                    }
-                    Button {
-                        text: root.querying-intelligence ? "Querying..." : "Query Intelligence";
-                        enabled: !root.querying-intelligence && root.intelligence-server-url != "";
-                        clicked => { root.query-intelligence-requested(); }
-                    }
-                }
-
-                Rectangle {
-                    border-radius: 10px;
-                    background: Theme.surface-container;
-                    border-width: 1px;
-                    border-color: Theme.outline-variant;
-                    vertical-stretch: 1;
-
-                    if root.intelligence-rows.length == 0 : VerticalLayout {
-                        padding: 24px;
-                        alignment: center;
+                    // Filter Chips Bar
+                    HorizontalLayout {
                         spacing: 8px;
+                        FilterChip {
+                            label: "All (" + root.total-devices + ")";
+                            selected: root.active-filter == "all";
+                            clicked => { root.active-filter = "all"; root.filter-changed("all"); }
+                        }
+                        FilterChip {
+                            label: "Issues (" + root.issue-devices + ")";
+                            selected: root.active-filter == "issues";
+                            clicked => { root.active-filter = "issues"; root.filter-changed("issues"); }
+                        }
+                        FilterChip {
+                            label: "Display / GPU";
+                            selected: root.active-filter == "gpu";
+                            clicked => { root.active-filter = "gpu"; root.filter-changed("gpu"); }
+                        }
+                        FilterChip {
+                            label: "Network";
+                            selected: root.active-filter == "network";
+                            clicked => { root.active-filter = "network"; root.filter-changed("network"); }
+                        }
+                        FilterChip {
+                            label: "Audio";
+                            selected: root.active-filter == "audio";
+                            clicked => { root.active-filter = "audio"; root.filter-changed("audio"); }
+                        }
+                        FilterChip {
+                            label: "OEM DCH";
+                            selected: root.active-filter == "oem";
+                            clicked => { root.active-filter = "oem"; root.filter-changed("oem"); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
                         Text {
-                            text: root.intelligence-server-url == ""
-                                ? "DriverAtlas is running in strict local-only mode. Add an Intelligence Server URL (such as your self-hosted driveratlas-server at http://127.0.0.1:8787) in Settings to view reputation scores and hardware-specific advisories."
-                                : "Click 'Query Intelligence' to assess your installed drivers against the configured server (with local SQLite fallback).";
-                            font-size: 13px;
+                            text: "Showing " + root.filtered-count + " devices";
+                            font-size: Theme.font-caption;
                             color: Theme.on-surface-variant;
-                            horizontal-alignment: center;
-                            wrap: word-wrap;
+                            vertical-alignment: center;
                         }
                     }
 
-                    if root.intelligence-rows.length > 0 : ListView {
-                        for row in root.intelligence-rows : Rectangle {
-                            height: 98px;
-                            VerticalLayout {
-                                padding: 12px;
-                                spacing: 4px;
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    Text {
-                                        text: row.device-name + " · " + row.driver-version + " (" + row.provider-label + ")";
-                                        font-size: 12px;
-                                        font-weight: 700;
-                                        color: Theme.on-surface;
-                                        horizontal-stretch: 1;
-                                        overflow: elide;
-                                    }
-                                    StatusPill { text: "Global: " + row.global-score; level: 3; }
-                                    StatusPill { text: "Conf: " + row.confidence; level: 3; }
-                                    StatusPill { text: row.personal-label; level: row.personal-level; }
-                                }
-                                Text {
-                                    text: row.dimensions-text + " · Source: " + row.source-label;
-                                    font-size: 11px;
-                                    color: Theme.on-surface-variant;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: row.reasons-text;
-                                    font-size: 11px;
-                                    color: Theme.on-surface;
-                                    overflow: elide;
-                                }
-                                if row.evidence-summary != "" : Text {
-                                    text: row.evidence-summary;
-                                    font-size: 10px;
-                                    color: Theme.on-surface-variant;
-                                    overflow: elide;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // TAB 7: SETTINGS
-            if root.active-tab == 7 : VerticalLayout {
-                padding: 16px;
-                spacing: 12px;
-                vertical-stretch: 1;
-
-                Text {
-                    text: "Settings & Privacy";
-                    font-size: 15px;
-                    font-weight: 700;
-                    color: Theme.on-surface;
-                }
-
-                Rectangle {
-                    border-radius: 10px;
-                    background: Theme.surface-container;
-                    border-width: 1px;
-                    border-color: Theme.outline-variant;
-
-                    VerticalLayout {
-                        padding: 14px;
+                    HorizontalLayout {
+                        vertical-stretch: 1;
                         spacing: 12px;
 
-                        HorizontalLayout {
-                            Text {
-                                text: "Appearance Theme (Material 3)";
-                                font-size: 13px;
-                                color: Theme.on-surface;
-                                horizontal-stretch: 1;
-                                vertical-alignment: center;
-                            }
-                            Button {
-                                text: root.dark-mode ? "Switch to Light Theme" : "Switch to Dark Theme";
-                                clicked => {
-                                    root.dark-mode = !root.dark-mode;
-                                    root.theme-toggled(root.dark-mode);
+                        // Master Device Table
+                        SurfaceCard {
+                            horizontal-stretch: 3;
+
+                            FocusScope {
+                                key-pressed(event) => {
+                                    if (event.text == Key.DownArrow && root.selected-device-index + 1 < root.devices.length) {
+                                        root.selected-device-index += 1;
+                                        root.device-selected(root.selected-device-index);
+                                        return accept;
+                                    }
+                                    if (event.text == Key.UpArrow && root.selected-device-index > 0) {
+                                        root.selected-device-index -= 1;
+                                        root.device-selected(root.selected-device-index);
+                                        return accept;
+                                    }
+                                    return reject;
+                                }
+
+                                VerticalLayout {
+                                    Rectangle {
+                                        height: 36px;
+                                        background: Theme.surface-container-low;
+                                        HorizontalLayout {
+                                            padding-left: 14px;
+                                            padding-right: 14px;
+                                            spacing: 10px;
+                                            Text { text: "Device"; font-size: Theme.font-caption; font-weight: 700; color: Theme.on-surface-variant; horizontal-stretch: 2; vertical-alignment: center; }
+                                            Text { text: "Installed"; font-size: Theme.font-caption; font-weight: 700; color: Theme.on-surface-variant; horizontal-stretch: 1; vertical-alignment: center; }
+                                            Text { text: "Rec / Latest"; font-size: Theme.font-caption; font-weight: 700; color: Theme.on-surface-variant; width: 125px; vertical-alignment: center; }
+                                            Text { text: "Status"; font-size: Theme.font-caption; font-weight: 700; color: Theme.on-surface-variant; width: 136px; vertical-alignment: center; }
+                                        }
+                                    }
+
+                                    ListView {
+                                        vertical-stretch: 1;
+                                        for dev[idx] in root.devices : Rectangle {
+                                            height: 48px;
+                                            background: idx == root.selected-device-index ? Theme.surface-selected
+                                                      : dev-touch.has-hover ? Theme.surface-hover
+                                                      : transparent;
+                                            border-width: (idx == root.selected-device-index && parent.has-focus) ? 2px : 0px;
+                                            border-color: Theme.focus-ring;
+                                            animate background { duration: 120ms; easing: ease-out; }
+
+                                            dev-touch := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => {
+                                                    root.selected-device-index = idx;
+                                                    root.device-selected(idx);
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                padding-left: 14px;
+                                                padding-right: 14px;
+                                                spacing: 10px;
+                                                VerticalLayout {
+                                                    horizontal-stretch: 2;
+                                                    alignment: center;
+                                                    spacing: 2px;
+                                                    Text { text: dev.name; font-size: Theme.font-body; font-weight: 600; color: Theme.on-surface; overflow: elide; }
+                                                    Text { text: dev.class-label + " · " + dev.inf-path; font-size: Theme.font-caption; color: Theme.on-surface-variant; overflow: elide; }
+                                                }
+                                                Text {
+                                                    text: dev.installed-version;
+                                                    font-size: Theme.font-caption;
+                                                    color: Theme.on-surface;
+                                                    horizontal-stretch: 1;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                                Text {
+                                                    text: dev.recommended-version + " / " + dev.latest-version;
+                                                    font-size: Theme.font-caption;
+                                                    color: Theme.on-surface-variant;
+                                                    width: 125px;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                                VerticalLayout {
+                                                    width: 136px;
+                                                    alignment: center;
+                                                    StatusPill {
+                                                        text: dev.status-label;
+                                                        level: dev.status-level;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        Rectangle { height: 1px; background: Theme.outline-variant; }
+                        // Right Material Inspector Drawer
+                        SurfaceCard {
+                            width: 392px;
 
+                            ScrollView {
+                                VerticalLayout {
+                                    padding: 16px;
+                                    spacing: 12px;
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text {
+                                            text: root.current-device.name;
+                                            font-size: Theme.font-title;
+                                            font-weight: 700;
+                                            color: Theme.on-surface;
+                                            wrap: word-wrap;
+                                            horizontal-stretch: 1;
+                                        }
+                                        Button {
+                                            text: "Copy HWID";
+                                            enabled: root.current-device.instance-id != "";
+                                            clicked => { root.copy-hwid-requested(); }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        StatusPill {
+                                            text: root.current-device.status-label;
+                                            level: root.current-device.status-level;
+                                        }
+                                        StatusPill {
+                                            text: root.current-device.package-type;
+                                            level: 3;
+                                        }
+                                    }
+
+                                    if root.current-device.problem-detail != "" : Rectangle {
+                                        border-radius: 10px;
+                                        background: Theme.status-red-bg;
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            Text {
+                                                text: "✕ " + root.current-device.problem-detail;
+                                                font-size: Theme.font-caption;
+                                                font-weight: 600;
+                                                color: Theme.status-red-fg;
+                                                wrap: word-wrap;
+                                            }
+                                        }
+                                    }
+
+                                    if root.current-device.compat-warning != "" : Rectangle {
+                                        border-radius: 10px;
+                                        background: Theme.status-amber-bg;
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            Text {
+                                                text: "▲ " + root.current-device.compat-warning;
+                                                font-size: Theme.font-caption;
+                                                font-weight: 600;
+                                                color: Theme.status-amber-fg;
+                                                wrap: word-wrap;
+                                            }
+                                        }
+                                    }
+
+                                    if root.current-device.comparison-reason != "" : Rectangle {
+                                        border-radius: 10px;
+                                        background: Theme.surface-container-high;
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            spacing: 6px;
+                                            Text {
+                                                text: "Version Comparison (" + (root.current-device.provider-label == "" ? "Intelligence" : root.current-device.provider-label) + ")";
+                                                font-size: Theme.font-caption;
+                                                font-weight: 700;
+                                                color: Theme.on-surface;
+                                            }
+                                            Text {
+                                                text: "Installed: " + root.current-device.installed-version + " · Rec: " + root.current-device.recommended-version + " · Latest: " + root.current-device.latest-version;
+                                                font-size: Theme.font-caption;
+                                                color: Theme.on-surface;
+                                                wrap: word-wrap;
+                                            }
+                                            Text {
+                                                text: root.current-device.comparison-reason;
+                                                font-size: Theme.font-caption;
+                                                color: Theme.on-surface-variant;
+                                                wrap: word-wrap;
+                                            }
+                                            if root.current-device.download-url != "" : Button {
+                                                text: root.downloading ? "Download in progress..." : "Download & Verify Official Package";
+                                                enabled: !root.downloading;
+                                                clicked => {
+                                                    root.download-requested(
+                                                        root.current-device.provider-slug,
+                                                        root.current-device.download-url,
+                                                        root.current-device.name
+                                                    );
+                                                    root.active-tab = 4;
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if root.current-device.demo-notes != "" : Rectangle {
+                                        border-radius: 10px;
+                                        background: Theme.primary-container;
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            Text {
+                                                text: root.current-device.demo-notes;
+                                                font-size: Theme.font-caption;
+                                                color: Theme.on-primary-container;
+                                                wrap: word-wrap;
+                                            }
+                                        }
+                                    }
+
+                                    SectionDivider {}
+
+                                    InspectorField { label: "Installed Version"; value: root.current-device.installed-version; }
+                                    InspectorField { label: "Driver Date"; value: root.current-device.driver-date; }
+                                    InspectorField { label: "Provider / Manufacturer"; value: root.current-device.provider + " / " + root.current-device.manufacturer; }
+                                    InspectorField { label: "Signature Status"; value: root.current-device.signature-status; }
+                                    InspectorField { label: "INF Path"; value: root.current-device.inf-path; }
+                                    if root.current-device.extended-infs != "" : InspectorField {
+                                        label: "OEM Extension / Config IDs";
+                                        value: root.current-device.extended-infs;
+                                    }
+                                    if root.current-device.pci-summary != "" : InspectorField {
+                                        label: "Parsed Bus / Vendor / Device ID";
+                                        value: root.current-device.pci-summary;
+                                    }
+                                    InspectorField { label: "Device Instance ID"; value: root.current-device.instance-id; }
+                                    InspectorField { label: "Hardware IDs"; value: root.current-device.hardware-ids; }
+                                    if root.current-device.compatible-ids != "" : InspectorField {
+                                        label: "Compatible IDs";
+                                        value: root.current-device.compatible-ids;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // TAB 3: DRIVER INTELLIGENCE
+                if root.active-tab == 3 : VerticalLayout {
+                    padding: 16px;
+                    spacing: 14px;
+                    vertical-stretch: 1;
+
+                    HorizontalLayout {
+                        spacing: 12px;
                         VerticalLayout {
-                            spacing: 6px;
+                            horizontal-stretch: 1;
+                            spacing: 3px;
                             Text {
-                                text: "Intelligence Server Endpoint (Optional, Self-Hostable)";
-                                font-size: 12px;
-                                font-weight: 600;
+                                text: "Driver Intelligence & Compatibility";
+                                font-size: Theme.font-title;
+                                font-weight: 700;
                                 color: Theme.on-surface;
                             }
+                            Text {
+                                text: root.intelligence-status-text;
+                                font-size: Theme.font-caption;
+                                color: Theme.on-surface-variant;
+                                wrap: word-wrap;
+                            }
+                        }
+                        if root.intelligence-server-url == "" : Button {
+                            text: "Configure Endpoint";
+                            clicked => { root.active-tab = 7; }
+                        }
+                        Button {
+                            text: root.querying-intelligence ? "Querying..." : "Query Intelligence";
+                            enabled: !root.querying-intelligence && root.intelligence-server-url != "";
+                            clicked => { root.query-intelligence-requested(); }
+                        }
+                    }
+
+                    if root.intelligence-rows.length == 0 : EmptyStateCard {
+                        vertical-stretch: 1;
+                        title: root.intelligence-server-url == "" ? "Strict Local-Only Mode" : "Ready to Query Intelligence";
+                        body: root.intelligence-server-url == ""
+                            ? "Configure an optional self-hosted driveratlas-server URL (such as http://127.0.0.1:8787) in Settings to view community reputation scores and hardware-specific compatibility advisories."
+                            : "Click 'Query Intelligence' to assess your installed drivers against the configured endpoint (with offline SQLite fallback).";
+                    }
+
+                    if root.intelligence-rows.length > 0 : SurfaceCard {
+                        vertical-stretch: 1;
+                        ListView {
+                            for row in root.intelligence-rows : Rectangle {
+                                height: 108px;
+                                background: intel-touch.has-hover ? Theme.surface-hover : transparent;
+                                animate background { duration: 120ms; easing: ease-out; }
+                                intel-touch := TouchArea {}
+
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 5px;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text {
+                                            text: row.device-name + " · " + row.driver-version + " (" + row.provider-label + ")";
+                                            font-size: Theme.font-body;
+                                            font-weight: 700;
+                                            color: Theme.on-surface;
+                                            horizontal-stretch: 1;
+                                            overflow: elide;
+                                        }
+                                        StatusPill { text: "Global: " + row.global-score; level: 3; }
+                                        StatusPill { text: "Conf: " + row.confidence; level: 3; }
+                                        StatusPill { text: row.personal-label; level: row.personal-level; }
+                                    }
+                                    Text {
+                                        text: row.dimensions-text + " · Source: " + row.source-label;
+                                        font-size: Theme.font-caption;
+                                        color: Theme.on-surface-variant;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: row.reasons-text;
+                                        font-size: Theme.font-caption;
+                                        color: Theme.on-surface;
+                                        overflow: elide;
+                                    }
+                                    if row.evidence-summary != "" : Text {
+                                        text: row.evidence-summary;
+                                        font-size: Theme.font-caption;
+                                        color: Theme.on-surface-variant;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // TAB 4: DOWNLOADS
+                if root.active-tab == 4 : VerticalLayout {
+                    padding: 16px;
+                    spacing: 14px;
+                    vertical-stretch: 1;
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 3px;
+                            Text {
+                                text: "Verified Driver Downloads";
+                                font-size: Theme.font-title;
+                                font-weight: 700;
+                                color: Theme.on-surface;
+                            }
+                            Text {
+                                text: "Allowlisted HTTPS downloads streamed directly to disk: " + root.downloads-dir-text;
+                                font-size: Theme.font-caption;
+                                color: Theme.on-surface-variant;
+                            }
+                        }
+                        if root.downloading : Button {
+                            text: "Cancel Download";
+                            clicked => { root.cancel-download-requested(); }
+                        }
+                    }
+
+                    if root.downloads.length == 0 : EmptyStateCard {
+                        vertical-stretch: 1;
+                        title: "No Downloads Yet";
+                        body: "Run 'Check Updates' or select a device with a verified official package link to stream and verify SHA-256 + Authenticode signatures.";
+                    }
+
+                    if root.downloads.length > 0 : SurfaceCard {
+                        vertical-stretch: 1;
+                        ListView {
+                            for dl in root.downloads : Rectangle {
+                                height: 90px;
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 5px;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text { text: dl.title + " (" + dl.provider-label + ")"; font-size: Theme.font-body; font-weight: 600; color: Theme.on-surface; horizontal-stretch: 1; }
+                                        Text { text: dl.progress-text; font-size: Theme.font-caption; color: Theme.on-surface-variant; }
+                                        StatusPill { text: dl.status-label; level: dl.status-level; }
+                                    }
+                                    Text {
+                                        text: "SHA-256: " + (dl.sha256-hex == "" ? "Computing..." : dl.sha256-hex) + " · Signature: " + dl.signature-status;
+                                        font-size: Theme.font-caption;
+                                        color: Theme.on-surface-variant;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: dl.file-path == "" ? "Streaming to temporary .part file..." : dl.file-path;
+                                        font-size: Theme.font-caption;
+                                        color: Theme.on-surface-variant;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // TAB 5: BACKUP & RESTORE (Phase 4 Preview)
+                if root.active-tab == 5 : VerticalLayout {
+                    padding: 24px;
+                    spacing: 12px;
+                    vertical-stretch: 1;
+
+                    EmptyStateCard {
+                        title: "Driver Backup & Safe Installation (Phase 4)";
+                        body: "On-demand UAC privileged helper, pre-install Driver Store export, system restore points, and one-click rollback will activate in Phase 4.";
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+
+                // TAB 6: HISTORY
+                if root.active-tab == 6 : VerticalLayout {
+                    padding: 16px;
+                    spacing: 14px;
+                    vertical-stretch: 1;
+
+                    Text {
+                        text: "Local Scan History (SQLite)";
+                        font-size: Theme.font-title;
+                        font-weight: 700;
+                        color: Theme.on-surface;
+                    }
+
+                    SurfaceCard {
+                        vertical-stretch: 1;
+                        ListView {
+                            for h in root.history-rows : Rectangle {
+                                height: 46px;
+                                background: hist-touch.has-hover ? Theme.surface-hover : transparent;
+                                animate background { duration: 120ms; easing: ease-out; }
+                                hist-touch := TouchArea {}
+
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 12px;
+                                    Text { text: h.scan-id; font-size: Theme.font-body; font-weight: 600; color: Theme.on-surface; width: 150px; vertical-alignment: center; }
+                                    Text { text: h.timestamp; font-size: Theme.font-caption; color: Theme.on-surface-variant; horizontal-stretch: 1; vertical-alignment: center; }
+                                    Text { text: h.duration; font-size: Theme.font-caption; color: Theme.on-surface; width: 90px; vertical-alignment: center; }
+                                    Text { text: h.devices + " devices"; font-size: Theme.font-caption; color: Theme.on-surface; width: 100px; vertical-alignment: center; }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        StatusPill {
+                                            text: h.issues + " issues";
+                                            level: h.issues > 0 ? 2 : 0;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // TAB 7: SETTINGS & ACCESSIBILITY
+                if root.active-tab == 7 : VerticalLayout {
+                    padding: 16px;
+                    spacing: 14px;
+                    vertical-stretch: 1;
+
+                    Text {
+                        text: "Settings, Accessibility & Privacy";
+                        font-size: Theme.font-title;
+                        font-weight: 700;
+                        color: Theme.on-surface;
+                    }
+
+                    SurfaceCard {
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 14px;
+
                             HorizontalLayout {
-                                spacing: 8px;
-                                LineEdit {
-                                    placeholder-text: "Leave blank for local-only, or enter http://127.0.0.1:8787 / https://...";
-                                    text <=> root.intelligence-server-url;
+                                Text {
+                                    text: "Appearance Theme (Material 3 · WCAG 2.0 AA/AAA)";
+                                    font-size: Theme.font-body;
+                                    font-weight: 600;
+                                    color: Theme.on-surface;
                                     horizontal-stretch: 1;
+                                    vertical-alignment: center;
                                 }
                                 Button {
-                                    text: "Save Endpoint";
+                                    text: root.dark-mode ? "Switch to Light Theme" : "Switch to Dark Theme";
                                     clicked => {
+                                        root.dark-mode = !root.dark-mode;
+                                        root.theme-toggled(root.dark-mode);
+                                    }
+                                }
+                            }
+
+                            CheckBox {
+                                text: "Large Text Mode (+15% typography scale for improved readability)";
+                                checked <=> root.large-text;
+                                toggled => {
+                                    root.large-text-toggled(root.large-text);
+                                }
+                            }
+
+                            SectionDivider {}
+
+                            VerticalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: "Intelligence Server Endpoint (Optional, Self-Hostable)";
+                                    font-size: Theme.font-body;
+                                    font-weight: 600;
+                                    color: Theme.on-surface;
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    LineEdit {
+                                        placeholder-text: "Leave blank for local-only, or enter http://127.0.0.1:8787 / https://...";
+                                        accessible-label: "Intelligence server endpoint URL";
+                                        text <=> root.intelligence-server-url;
+                                        horizontal-stretch: 1;
+                                    }
+                                    Button {
+                                        text: "Save Endpoint";
+                                        clicked => {
+                                            root.save-intelligence-settings(
+                                                root.intelligence-server-url,
+                                                root.multi-monitor-flag
+                                            );
+                                        }
+                                    }
+                                }
+                                CheckBox {
+                                    text: "I use a multi-monitor display setup (enables multi-monitor GPU compatibility checks)";
+                                    checked <=> root.multi-monitor-flag;
+                                    toggled => {
                                         root.save-intelligence-settings(
                                             root.intelligence-server-url,
                                             root.multi-monitor-flag
@@ -1277,67 +1290,45 @@ export component DriverAtlasWindow inherits Window {
                                     }
                                 }
                             }
-                            CheckBox {
-                                text: "I use a multi-monitor display setup (enables multi-monitor GPU compatibility checks)";
-                                checked <=> root.multi-monitor-flag;
-                                toggled => {
-                                    root.save-intelligence-settings(
-                                        root.intelligence-server-url,
-                                        root.multi-monitor-flag
-                                    );
-                                }
+
+                            SectionDivider {}
+
+                            InspectorField {
+                                label: "Local SQLite Database";
+                                value: root.db-path-text;
+                            }
+                            InspectorField {
+                                label: "Verified Downloads Directory";
+                                value: root.downloads-dir-text;
+                            }
+                            InspectorField {
+                                label: "Privacy & Telemetry Policy";
+                                value: "100% local-only by default. When an Intelligence Server URL is configured, only anonymized PCI VEN/DEV/SUBSYS IDs, OS build, driver version, and channel are transmitted. Serial numbers, product keys, and PII are never collected.";
                             }
                         }
-
-                        Rectangle { height: 1px; background: Theme.outline-variant; }
-
-                        InspectorField {
-                            label: "Local SQLite Database";
-                            value: root.db-path-text;
-                        }
-                        InspectorField {
-                            label: "Verified Downloads Directory";
-                            value: root.downloads-dir-text;
-                        }
-                        InspectorField {
-                            label: "Privacy & Telemetry Policy (Phase 3)";
-                            value: "100% local-only by default. When an Intelligence Server URL is configured, only anonymized PCI VEN/DEV/SUBSYS IDs, OS build, driver version, and channel are sent. Serial numbers, product keys, and PII are never collected.";
-                        }
                     }
+                    Rectangle { vertical-stretch: 1; }
                 }
-                Rectangle { vertical-stretch: 1; }
-            }
 
-            // TAB 5: Upcoming Phase 4
-            if root.active-tab == 5 : VerticalLayout {
-                padding: 24px;
-                spacing: 10px;
-                vertical-stretch: 1;
-
+                // Bottom Status Strip
                 Rectangle {
-                    border-radius: 12px;
-                    background: Theme.surface-container;
+                    height: 28px;
+                    background: Theme.surface-container-low;
                     border-width: 1px;
                     border-color: Theme.outline-variant;
 
-                    VerticalLayout {
-                        padding: 20px;
-                        spacing: 8px;
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
                         Text {
-                            text: "Driver Backup & Restore (Phase 4)";
-                            font-size: 16px;
-                            font-weight: 700;
-                            color: Theme.on-surface;
-                        }
-                        Text {
-                            text: "On-demand UAC privileged helper, pre-install Driver Store backups, and rollback management will activate in Phase 4.";
-                            font-size: 13px;
+                            text: root.status-banner-text;
+                            font-size: Theme.font-caption;
                             color: Theme.on-surface-variant;
-                            wrap: word-wrap;
+                            vertical-alignment: center;
+                            overflow: elide;
                         }
                     }
                 }
-                Rectangle { vertical-stretch: 1; }
             }
         }
     }

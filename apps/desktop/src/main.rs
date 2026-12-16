@@ -18,7 +18,8 @@ use driveratlas_providers::registry::ProviderRegistry;
 use driveratlas_reputation::{HardwareProfile, ReputationAssessment};
 use driveratlas_storage::{LocalStore, default_db_path};
 use driveratlas_win_hw::{
-    HardwareScanner, ScanOptions, WindowsHardwareScanner, current_process_working_set_bytes,
+    HardwareScanner, ScanOptions, WindowsHardwareScanner, copy_text_to_clipboard,
+    current_process_working_set_bytes,
 };
 use slint::{ModelRc, VecModel};
 use std::collections::HashMap;
@@ -44,6 +45,7 @@ struct AppState {
     filtered_rows: Vec<DeviceRow>,
     downloads: Vec<DownloadRow>,
     search_query: String,
+    active_filter: String,
     channel: RecommendationChannel,
     intelligence_url: String,
     multi_monitor: bool,
@@ -56,6 +58,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let dl_dir = default_downloads_dir();
 
     let mut initial_dark = true;
+    let mut initial_large_text = false;
     let mut initial_channel = RecommendationChannel::Stable;
     let mut initial_intel_url = String::new();
     let mut initial_multi_monitor = false;
@@ -64,6 +67,9 @@ fn main() -> Result<(), slint::PlatformError> {
     if let Ok(store) = LocalStore::open(&db_path) {
         if let Ok(Some(theme)) = store.get_setting("theme") {
             initial_dark = theme != "light";
+        }
+        if let Ok(Some(lt)) = store.get_setting("large_text") {
+            initial_large_text = lt == "true";
         }
         if let Ok(Some(ch)) = store.get_setting("channel") {
             initial_channel = RecommendationChannel::from_label(&ch);
@@ -79,6 +85,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let window = DriverAtlasWindow::new()?;
     window.set_dark_mode(initial_dark);
+    window.set_large_text(initial_large_text);
     window.set_demo_mode(args.demo);
     window.set_selected_channel(initial_channel.label().into());
     window.set_intelligence_server_url(initial_intel_url.as_str().into());
@@ -98,6 +105,7 @@ fn main() -> Result<(), slint::PlatformError> {
         filtered_rows: Vec::new(),
         downloads: Vec::new(),
         search_query: String::new(),
+        active_filter: "all".to_string(),
         channel: initial_channel,
         intelligence_url: initial_intel_url,
         multi_monitor: initial_multi_monitor,
@@ -245,6 +253,42 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    // Quick filter chips
+    {
+        let weak = window.as_weak();
+        let state_ref = Arc::clone(&state);
+        window.on_filter_changed(move |filter_key| {
+            if let Some(win) = weak.upgrade() {
+                {
+                    let mut st = state_ref.lock().unwrap();
+                    st.active_filter = filter_key.to_string();
+                }
+                reapply_filter(&win, &state_ref);
+            }
+        });
+    }
+
+    // Copy HWID to Windows Clipboard
+    {
+        let weak = window.as_weak();
+        window.on_copy_hwid_requested(move || {
+            if let Some(win) = weak.upgrade() {
+                let cur = win.get_current_device();
+                let payload = format!(
+                    "Device: {}\nInstance ID: {}\nHardware IDs:\n{}",
+                    cur.name, cur.instance_id, cur.hardware_ids
+                );
+                if copy_text_to_clipboard(&payload) {
+                    win.set_status_banner_text(
+                        format!("Copied Hardware IDs for '{}' to clipboard.", cur.name).into(),
+                    );
+                } else {
+                    win.set_status_banner_text("Unable to access Windows clipboard.".into());
+                }
+            }
+        });
+    }
+
     // Channel selector
     {
         let weak = window.as_weak();
@@ -265,9 +309,31 @@ fn main() -> Result<(), slint::PlatformError> {
     // Light/Dark theme toggle
     {
         let db = db_path.clone();
+        let weak = window.as_weak();
         window.on_theme_toggled(move |dark| {
             if let Ok(store) = LocalStore::open(&db) {
                 let _ = store.set_setting("theme", if dark { "dark" } else { "light" });
+            }
+            if let Some(win) = weak.upgrade() {
+                win.set_status_banner_text(
+                    format!("Switched to {} Material 3 theme (WCAG 2.0 AA/AAA).", if dark { "Dark" } else { "Light" }).into(),
+                );
+            }
+        });
+    }
+
+    // Large text toggle
+    {
+        let db = db_path.clone();
+        let weak = window.as_weak();
+        window.on_large_text_toggled(move |large| {
+            if let Ok(store) = LocalStore::open(&db) {
+                let _ = store.set_setting("large_text", if large { "true" } else { "false" });
+            }
+            if let Some(win) = weak.upgrade() {
+                win.set_status_banner_text(
+                    format!("Typography scaling set to {}.", if large { "115% (Large Text)" } else { "100% (Standard)" }).into(),
+                );
             }
         });
     }
@@ -808,6 +874,7 @@ fn reapply_filter(window: &DriverAtlasWindow, state: &Arc<Mutex<AppState>>) {
         return;
     };
     let q = st.search_query.trim().to_ascii_lowercase();
+    let filter_key = st.active_filter.as_str();
     let demo = st.demo_mode;
     let channel = st.channel;
 
@@ -815,6 +882,19 @@ fn reapply_filter(window: &DriverAtlasWindow, state: &Arc<Mutex<AppState>>) {
         .devices
         .iter()
         .filter(|d| {
+            let matches_chip = match filter_key {
+                "issues" => {
+                    d.has_problem || (d.driver_version.is_none() && d.inf_path.is_none())
+                }
+                "gpu" => d.class == DeviceClass::Gpu,
+                "network" => matches!(d.class, DeviceClass::Network | DeviceClass::Bluetooth),
+                "audio" => d.class == DeviceClass::Audio,
+                "oem" => d.package_type == DriverPackageType::OemDch,
+                _ => true,
+            };
+            if !matches_chip {
+                return false;
+            }
             if q.is_empty() {
                 return true;
             }
@@ -845,6 +925,7 @@ fn reapply_filter(window: &DriverAtlasWindow, state: &Arc<Mutex<AppState>>) {
         })
         .collect();
 
+    window.set_filtered_count(rows.len() as i32);
     if let Some(first) = rows.first() {
         window.set_current_device(first.clone());
         window.set_selected_device_index(0);
