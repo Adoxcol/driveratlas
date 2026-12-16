@@ -1,0 +1,260 @@
+use crate::allowlist::validate_download_url;
+use crate::{DiscoveryContext, DriverProvider, ProviderError};
+use driveratlas_core::{
+    DeviceClass, DeviceRecord, DriverCandidate, DriverPackageType, DriverReleaseChannel,
+    DriverVersion, HwidMatchRank, ProviderId,
+};
+use reqwest::blocking::Client;
+use serde::Deserialize;
+use std::time::Duration;
+
+pub struct NvidiaProvider {
+    client: Client,
+}
+
+impl Default for NvidiaProvider {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct NvidiaApiResponse {
+    #[serde(rename = "Success")]
+    success: Option<String>,
+    #[serde(rename = "IDS")]
+    ids: Option<Vec<NvidiaDriverWrapper>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct NvidiaDriverWrapper {
+    #[serde(rename = "downloadInfo")]
+    download_info: NvidiaDownloadInfo,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct NvidiaDownloadInfo {
+    name: Option<String>,
+    version: Option<String>,
+    release_date_time: Option<String>,
+    #[serde(rename = "DownloadURL")]
+    download_url: Option<String>,
+    #[serde(rename = "DetailsURL")]
+    details_url: Option<String>,
+    #[serde(rename = "DownloadURLFileSize")]
+    download_url_file_size: Option<String>,
+    #[serde(rename = "IsWHQL")]
+    is_whql: Option<String>,
+    #[serde(rename = "IsBeta")]
+    is_beta: Option<String>,
+}
+
+impl NvidiaProvider {
+    pub fn new() -> Self {
+        let client = Client::builder()
+            .timeout(Duration::from_secs(10))
+            .user_agent("DriverAtlas/0.1")
+            .build()
+            .unwrap_or_else(|_| Client::new());
+        Self { client }
+    }
+
+    pub fn parse_api_json(
+        json_text: &str,
+        matched_hwid: Option<&str>,
+    ) -> Result<Vec<DriverCandidate>, ProviderError> {
+        let resp: NvidiaApiResponse = serde_json::from_str(json_text)
+            .map_err(|e| ProviderError::Parse(format!("NVIDIA JSON error: {e}")))?;
+
+        if resp.success.as_deref() == Some("0") {
+            return Ok(Vec::new());
+        }
+
+        let Some(ids) = resp.ids else {
+            return Ok(Vec::new());
+        };
+
+        let mut out = Vec::new();
+        for item in ids {
+            let info = item.download_info;
+            let version_raw = info.version.clone().unwrap_or_default();
+            if version_raw.trim().is_empty() {
+                continue;
+            }
+
+            let download_url = info.download_url.filter(|u| {
+                validate_download_url(ProviderId::Nvidia, u).is_ok()
+            });
+            let details_url = info.details_url.filter(|u| {
+                validate_download_url(ProviderId::Nvidia, u).is_ok()
+            });
+
+            let is_beta = info.is_beta.as_deref() == Some("1");
+            let is_whql = info.is_whql.as_deref() == Some("1");
+            let channel = if is_beta {
+                DriverReleaseChannel::Beta
+            } else if info
+                .name
+                .as_deref()
+                .unwrap_or("")
+                .to_ascii_lowercase()
+                .contains("studio")
+            {
+                DriverReleaseChannel::Studio
+            } else if is_whql {
+                DriverReleaseChannel::GameReady
+            } else {
+                DriverReleaseChannel::Whql
+            };
+
+            let normalized_ver = normalize_nvidia_marketing_to_windows(&version_raw);
+            let size_bytes = info
+                .download_url_file_size
+                .as_deref()
+                .and_then(parse_mb_size);
+
+            out.push(DriverCandidate {
+                provider: ProviderId::Nvidia,
+                title: info
+                    .name
+                    .unwrap_or_else(|| format!("NVIDIA GeForce Driver {version_raw}")),
+                version: normalized_ver,
+                version_raw,
+                release_date: info.release_date_time,
+                download_url,
+                release_notes_url: details_url,
+                size_bytes,
+                expected_sha256: None,
+                package_type: DriverPackageType::GenericDch,
+                release_channel: channel,
+                supported_os: vec!["Windows 10/11 x64 DCH".to_string()],
+                matched_hwid: matched_hwid.map(str::to_string),
+                match_rank: matched_hwid.map(|_| HwidMatchRank::ExactHardwareId { hwid_index: 0 }),
+                is_security_update: false,
+                known_issues_summary: None,
+            });
+        }
+
+        Ok(out)
+    }
+}
+
+/// Converts NVIDIA marketing version like `"566.36"` or `"621.47"` into Windows
+/// 4-part `DriverVersion` (`32.0.15.6636` / `32.0.16.2147`) so numerical comparisons
+/// against the installed Windows `DriverVersion` work consistently.
+pub fn normalize_nvidia_marketing_to_windows(marketing: &str) -> Option<DriverVersion> {
+    let (maj_s, min_s) = marketing.trim().split_once('.')?;
+    let maj: u32 = maj_s.parse().ok()?;
+    let min: u32 = min_s.parse().ok()?;
+    if min >= 100 || maj < 100 {
+        return None;
+    }
+    let combined = maj * 100 + min; // e.g. 56636 or 62147
+    let third = (10 + (combined / 10_000)) as u16;
+    let fourth = (combined % 10_000) as u16;
+    Some(DriverVersion::new(32, 0, third, fourth))
+}
+
+fn parse_mb_size(raw: &str) -> Option<u64> {
+    let num_part = raw.split_whitespace().next()?.replace(',', "");
+    let mb = num_part.parse::<f64>().ok()?;
+    Some((mb * 1024.0 * 1024.0) as u64)
+}
+
+impl DriverProvider for NvidiaProvider {
+    fn id(&self) -> ProviderId {
+        ProviderId::Nvidia
+    }
+
+    fn supports_device(&self, device: &DeviceRecord) -> bool {
+        device.class == DeviceClass::Gpu
+            && device
+                .primary_parsed_hwid
+                .as_ref()
+                .and_then(|p| p.vendor_id.as_deref())
+                .map(|v| v.eq_ignore_ascii_case("10DE"))
+                .unwrap_or(false)
+    }
+
+    fn discover(
+        &self,
+        device: &DeviceRecord,
+        ctx: &DiscoveryContext<'_>,
+    ) -> Result<Vec<DriverCandidate>, ProviderError> {
+        if !ctx.online || !self.supports_device(device) {
+            return Ok(Vec::new());
+        }
+
+        // osID=135 is Windows 11 64-bit, osID=57 is Windows 10 64-bit.
+        let os_id = if ctx.system_info.os_name.contains("11") {
+            "135"
+        } else {
+            "57"
+        };
+
+        let url = format!(
+            "https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&osID={os_id}&languageCode=1033&isWHQL=1&dch=1&sort1=0&numberOfResults=3"
+        );
+
+        let body = self.client.get(url).send()?.error_for_status()?.text()?;
+        Self::parse_api_json(&body, device.hardware_ids.first().map(String::as_str))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_nvidia_marketing_versions() {
+        assert_eq!(
+            normalize_nvidia_marketing_to_windows("566.36"),
+            Some(DriverVersion::new(32, 0, 15, 6636))
+        );
+        assert_eq!(
+            normalize_nvidia_marketing_to_windows("621.47"),
+            Some(DriverVersion::new(32, 0, 16, 2147))
+        );
+    }
+
+    #[test]
+    fn parses_nvidia_fixture_json_and_enforces_allowlist() {
+        let fixture = r#"{
+            "Success": "1",
+            "IDS": [
+                {
+                    "downloadInfo": {
+                        "Name": "GeForce Game Ready Driver",
+                        "Version": "566.36",
+                        "ReleaseDateTime": "2024-12-05",
+                        "DownloadURL": "https://us.download.nvidia.com/Windows/566.36/566.36-desktop-win10-win11-64bit-international-dch-whql.exe",
+                        "DetailsURL": "https://www.nvidia.com/en-us/drivers/details/237719/",
+                        "DownloadURLFileSize": "715.20 MB",
+                        "IsWHQL": "1",
+                        "IsBeta": "0"
+                    }
+                },
+                {
+                    "downloadInfo": {
+                        "Name": "Untrusted Mirror Driver",
+                        "Version": "566.36",
+                        "ReleaseDateTime": "2024-12-05",
+                        "DownloadURL": "https://evil-mirror.example/driver.exe",
+                        "IsWHQL": "1",
+                        "IsBeta": "0"
+                    }
+                }
+            ]
+        }"#;
+
+        let parsed = NvidiaProvider::parse_api_json(fixture, Some(r"PCI\VEN_10DE&DEV_2786")).unwrap();
+        assert_eq!(parsed.len(), 2);
+        assert!(parsed[0].download_url.is_some());
+        assert_eq!(parsed[1].download_url, None);
+        assert_eq!(
+            parsed[0].version,
+            Some(DriverVersion::new(32, 0, 15, 6636))
+        );
+    }
+}

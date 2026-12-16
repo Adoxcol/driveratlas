@@ -1,4 +1,8 @@
 pub mod allowlist;
+pub mod intel;
+pub mod ms_catalog;
+pub mod nvidia;
+pub mod registry;
 pub mod wua;
 
 use allowlist::AllowlistError;
