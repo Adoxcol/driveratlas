@@ -1,0 +1,16 @@
+[package]
+name = "driveratlas-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "driveratlas"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+driveratlas-core = { path = "../../crates/core" }
+driveratlas-storage = { path = "../../crates/storage" }
+driveratlas-win-hw = { path = "../../crates/win-hw" }
+serde_json = { workspace = true }
