@@ -171,6 +171,8 @@ pub enum RecommendationState {
     Incompatible,
     SecurityUpdate,
     MissingDriver,
+    DeviceProblem,
+    CheckIncomplete,
 }
 
 impl RecommendationState {
@@ -184,7 +186,9 @@ impl RecommendationState {
             Self::InsufficientData => "Insufficient data",
             Self::Incompatible => "Incompatible",
             Self::SecurityUpdate => "Security update",
-            Self::MissingDriver => "Missing / Problem",
+            Self::MissingDriver => "Missing driver",
+            Self::DeviceProblem => "Device problem",
+            Self::CheckIncomplete => "Check incomplete",
         }
     }
 }
@@ -448,6 +452,19 @@ pub struct VersionComparison {
     pub reason: String,
 }
 
+impl VersionComparison {
+    /// The suggested update, if discovery found a reason to change the installed driver.
+    pub fn update_candidate(&self) -> Option<&DriverCandidate> {
+        match self.state {
+            RecommendationState::Recommended | RecommendationState::OptionalUpdate
+            | RecommendationState::SecurityUpdate | RecommendationState::UseCaution => {
+                self.recommended_candidate.as_ref()
+            }
+            _ => None,
+        }
+    }
+}
+
 /// Evaluates discovered candidates for a single device according to the user's
 /// selected channel and OEM vs. generic package semantics.
 pub fn evaluate_device_candidates(
@@ -455,15 +472,29 @@ pub fn evaluate_device_candidates(
     mut candidates: Vec<DriverCandidate>,
     channel: RecommendationChannel,
 ) -> VersionComparison {
-    let missing_driver = device.driver_version.is_none() && device.inf_path.is_none();
+    let missing_driver = device.problem_code == Some(28)
+        || (device.driver_version.is_none() && device.inf_path.is_none());
+    if device.problem_code == Some(22) || (device.has_problem && !missing_driver) {
+        return VersionComparison {
+            device_instance_id: device.instance_id.clone(),
+            device_name: device.display_name().to_string(),
+            installed_version: device.driver_version,
+            recommended_candidate: None,
+            latest_candidate: candidates.iter().max_by_key(|candidate| candidate.version).cloned(),
+            all_candidates: candidates,
+            state: RecommendationState::DeviceProblem,
+            reason: device.problem_description.clone()
+                .unwrap_or_else(|| "Windows reported a device problem.".into()),
+        };
+    }
     if candidates.is_empty() {
-        let (state, reason) = if device.has_problem || missing_driver {
+        let (state, reason) = if missing_driver {
             (
                 RecommendationState::MissingDriver,
                 device
                     .problem_description
                     .clone()
-                    .unwrap_or_else(|| "Device has no installed driver or reported a problem.".to_string()),
+                    .unwrap_or_else(|| "No installed driver was detected.".to_string()),
             )
         } else {
             (
@@ -516,7 +547,8 @@ pub fn evaluate_device_candidates(
         .cloned()
         .or_else(|| latest_candidate.clone());
 
-    let (state, reason) = match (&device.driver_version, &recommended_candidate) {
+    let installed_version = if missing_driver { None } else { device.driver_version };
+    let (state, reason) = match (&installed_version, &recommended_candidate) {
         (_, None) => (
             RecommendationState::UpToDate,
             "No applicable update candidate selected.".to_string(),
@@ -575,7 +607,11 @@ pub fn evaluate_device_candidates(
         device_instance_id: device.instance_id.clone(),
         device_name: device.display_name().to_string(),
         installed_version: device.driver_version,
-        recommended_candidate,
+        recommended_candidate: if state == RecommendationState::UpToDate {
+            None
+        } else {
+            recommended_candidate
+        },
         latest_candidate,
         all_candidates: candidates,
         state,
@@ -631,6 +667,19 @@ fn candidate_suitability(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installed_driver_on_disabled_device_is_a_device_problem() {
+        let version = DriverVersion::new(32, 0, 16, 2147);
+        let mut device = test_device(DriverPackageType::GenericDch, Some(version));
+        device.has_problem = true;
+        device.problem_code = Some(22);
+        device.problem_description = Some("This device is disabled".into());
+        let cmp = evaluate_device_candidates(&device, Vec::new(), RecommendationChannel::Stable);
+        assert_eq!(cmp.state, RecommendationState::DeviceProblem);
+        assert_eq!(cmp.reason, "This device is disabled");
+        assert!(cmp.update_candidate().is_none());
+    }
 
     fn test_device(pkg: DriverPackageType, ver: Option<DriverVersion>) -> DeviceRecord {
         DeviceRecord {
@@ -704,5 +753,7 @@ mod tests {
         );
         let cmp = evaluate_device_candidates(&dev, vec![cand], RecommendationChannel::Stable);
         assert_eq!(cmp.state, RecommendationState::UpToDate);
+        assert!(cmp.recommended_candidate.is_none());
+        assert!(cmp.latest_candidate.is_some());
     }
 }

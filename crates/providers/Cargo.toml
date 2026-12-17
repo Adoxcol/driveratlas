@@ -5,9 +5,11 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+base64 = "0.22"
 driveratlas-core = { path = "../core" }
 driveratlas-reputation = { path = "../reputation" }
 driveratlas-win-hw = { path = "../win-hw" }
+percent-encoding = "2"
 reqwest = { workspace = true }
 scraper = { workspace = true }
 serde = { workspace = true }

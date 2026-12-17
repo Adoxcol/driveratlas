@@ -14,7 +14,7 @@ Implemented in Phases 1–3:
 - **Central Intelligence Server (`driveratlas-server`)**: Self-hostable modular monolith (`Axum` + `Tokio` + `SQLite WAL`) exposing `/health`, `/v1/reputation/query`, `/v1/reports`, and `/v1/ingest/text`.
 - **Local SQLite Cache (`driveratlas-storage`)**: WAL-mode SQLite persistence for scan snapshots, UI settings, and offline reputation caching.
 - **CLI (`driveratlas-cli`)**: `scan`, `info`, `history`, `bench`, `check`, `download`, and `intelligence` commands.
-- **Native Desktop GUI (`driveratlas-desktop`)**: Slint Material 3 UI (Light & Dark, audited WCAG 2.0 AA/AAA contrast with automated luminance tests), software-renderer fallback, keyboard navigation (`Alt+1..8`, `F5`, `↑`/`↓`), non-color status symbols, `+15%` Large Text accessibility toggle, Filter Chips (`Issues`, `GPU`, `Network`, `Audio`, `OEM DCH`), Master-Detail hardware inspector with native Windows `[Copy HWID]`, Driver Updates comparison, Verified Downloads, Driver Intelligence view, and configurable server endpoint in Settings (100% local-only by default).
+- **Native Desktop GUI (`driveratlas-desktop`)**: Slint dashboard with a device-health overview, searchable device inspector, driver update comparisons, download verification, scan history, and optional intelligence. Supports light and dark themes with automated contrast checks, larger text, status symbols, keyboard navigation (`Alt+1..8`, `F5`, `↑`/`↓`), and a software-renderer fallback.
 
 ## Benchmarks
 
@@ -25,7 +25,7 @@ Measured on Windows 11 Pro 26H2 (Build 26300.10251, x86_64, `Micro-Star Internat
 | Hardware scan latency (240 devices, incl. catalog/Authenticode verification) | < 3,000 ms | **363 ms min / 381 ms median / 401 ms max** |
 | CLI process private memory (`driveratlas.exe bench`) | — | **4.73 MB** |
 | `driveratlas.exe` release binary size (Phase 3) | < 25 MB | **4.08 MB** (4,276,224 bytes) |
-| `driveratlas-desktop.exe` release binary size (Phase 3 + UI Polish) | < 25 MB | **11.88 MB** (12,462,080 bytes) |
+| `driveratlas-desktop.exe` release binary size (Phase 3 build) | < 25 MB | **11.88 MB** (12,462,080 bytes) |
 | `driveratlas-server.exe` release binary size (Phase 3) | — | **3.08 MB** (3,225,088 bytes) |
 
 ## Building & Running
@@ -45,6 +45,14 @@ Self-hosting the optional central intelligence server:
 cargo run -p driveratlas-server -- --bind 127.0.0.1:8787 --db driveratlas-server.db
 cargo run -p driveratlas-cli -- intelligence --server http://127.0.0.1:8787
 ```
+
+Health and reputation queries are public. To enable report submission and text ingestion, set `DRIVERATLAS_REPORT_WRITE_TOKEN` on the server before starting it. Use a randomly generated secret of at least 32 characters from `A–Z`, `a–z`, `0–9`, `-`, and `_`. Both write endpoints require `Authorization: Bearer <token>`. Keep the token with trusted curators and send it over HTTPS for remote access. Curators are responsible for checking source classifications and evidence before submitting them.
+
+Reports stored before write authentication was introduced remain in SQLite and are excluded from reputation scores. Review their sources and resubmit the reports you can verify through the authenticated API.
+
+`driveratlas check --json` returns an object with `comparisons` and `warnings`. A device reports `CheckIncomplete` when an update source fails or is skipped and the available results cannot establish that the driver is up to date. An explicit `--offline` check uses only the local Windows Update Agent cache.
+
+Offline reputation uses only assessments saved for the same server and complete request, including the hardware profile. Older cache entries without this information are ignored.
 
 To preview mock intelligence/recommendation UI states during development:
 

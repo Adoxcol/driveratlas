@@ -20,7 +20,7 @@ impl Default for IntelProvider {
 
 #[derive(Debug, Deserialize)]
 struct IntelSearchResponse {
-    #[serde(default, alias = "Results", alias = "results")]
+    #[serde(alias = "Results")]
     results: Vec<IntelSearchItem>,
 }
 
@@ -131,14 +131,7 @@ impl DriverProvider for IntelProvider {
         let url = format!(
             "https://www.intel.com/content/www/us/en/search.html?ws=ids-json&q={query}&page=1"
         );
-        let resp = self.client.get(url).send()?;
-        if !resp.status().is_success() {
-            return Ok(Vec::new());
-        }
-        let body = resp.text()?;
-        if !body.trim_start().starts_with('{') {
-            return Ok(Vec::new());
-        }
+        let body = self.client.get(url).send()?.error_for_status()?.text()?;
         Self::parse_search_json(&body, device.hardware_ids.first().map(String::as_str))
     }
 }

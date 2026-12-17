@@ -30,9 +30,26 @@ async fn main() {
         .init();
 
     let args = ServerArgs::parse();
+    let write_token = match std::env::var("DRIVERATLAS_REPORT_WRITE_TOKEN") {
+        Ok(token) => {
+            assert!(
+                token.len() >= 32
+                    && token
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')),
+                "DRIVERATLAS_REPORT_WRITE_TOKEN must have at least 32 URL-safe characters"
+            );
+            Some(token)
+        }
+        Err(std::env::VarError::NotPresent) => None,
+        Err(std::env::VarError::NotUnicode(_)) => {
+            panic!("DRIVERATLAS_REPORT_WRITE_TOKEN must contain only URL-safe ASCII characters")
+        }
+    };
     let store = ServerStore::open(&args.db).expect("failed to open server SQLite store");
     let shared = Arc::new(Mutex::new(store));
-    let app = build_router(shared);
+    let app = build_router(shared, write_token.as_deref());
+    drop(write_token);
 
     let listener = tokio::net::TcpListener::bind(args.bind)
         .await

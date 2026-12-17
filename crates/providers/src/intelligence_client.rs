@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use url::Url;
 
+const REPUTATION_PATH: &str = "/v1/reputation/query";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IntelligenceQueryPayload {
     pub provider: ProviderId,
@@ -33,17 +35,26 @@ impl IntelligenceClient {
         Ok(Self { base_url, client })
     }
 
+    fn reputation_url(&self) -> Url {
+        self.base_url
+            .join(REPUTATION_PATH)
+            .expect("an HTTP(S) base URL accepts an absolute path")
+    }
+
+    pub fn reputation_cache_key(&self, payload: &IntelligenceQueryPayload) -> String {
+        // Keep legacy entries out of lookups. JSON includes every field sent to the server.
+        let identity = serde_json::to_string(&(self.reputation_url().as_str(), payload))
+            .expect("reputation requests contain only JSON-compatible values");
+        format!("reputation:v2:{identity}")
+    }
+
     pub fn query_reputation(
         &self,
         payload: &IntelligenceQueryPayload,
     ) -> Result<ReputationAssessment, ProviderError> {
-        let url = self
-            .base_url
-            .join("/v1/reputation/query")
-            .map_err(|e| ProviderError::Parse(e.to_string()))?;
         let resp = self
             .client
-            .post(url)
+            .post(self.reputation_url())
             .json(payload)
             .send()?
             .error_for_status()?
@@ -51,13 +62,19 @@ impl IntelligenceClient {
         Ok(resp)
     }
 
-    pub fn submit_report(&self, report: &EvidenceReport) -> Result<(), ProviderError> {
+    /// Submits evidence using the server's curator credential.
+    pub fn submit_report(
+        &self,
+        report: &EvidenceReport,
+        write_token: &str,
+    ) -> Result<(), ProviderError> {
         let url = self
             .base_url
             .join("/v1/reports")
             .map_err(|e| ProviderError::Parse(e.to_string()))?;
         self.client
             .post(url)
+            .bearer_auth(write_token)
             .json(report)
             .send()?
             .error_for_status()?;
@@ -120,6 +137,38 @@ pub fn infer_device_provider_id(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cached_assessments_are_scoped_to_the_endpoint_and_request() {
+        let client = IntelligenceClient::new("https://scores.example").unwrap();
+        let same_endpoint = IntelligenceClient::new("https://SCORES.example:443/").unwrap();
+        let other_endpoint = IntelligenceClient::new("https://other.example").unwrap();
+        let payload = IntelligenceQueryPayload {
+            provider: ProviderId::Nvidia,
+            driver_version: "566.36".into(),
+            channel: RecommendationChannel::Stable,
+            hardware_profile: HardwareProfile::default(),
+        };
+        let key = client.reputation_cache_key(&payload);
+        assert_eq!(key, same_endpoint.reputation_cache_key(&payload));
+        assert_ne!(key, other_endpoint.reputation_cache_key(&payload));
+        assert_ne!(key, "nvidia:566.36:Stable");
+
+        for (field, value) in [
+            ("vendor_id", serde_json::json!("10DE")),
+            ("device_id", serde_json::json!("2786")),
+            ("subsys_id", serde_json::json!("51111462")),
+            ("os_build", serde_json::json!("26300")),
+            ("is_oem_system", serde_json::json!(true)),
+            ("multi_monitor", serde_json::json!(false)),
+            ("multi_monitor", serde_json::json!(true)),
+        ] {
+            let mut changed = serde_json::to_value(&payload).unwrap();
+            changed["hardware_profile"][field] = value;
+            let changed = serde_json::from_value(changed).unwrap();
+            assert_ne!(key, client.reputation_cache_key(&changed), "{field}");
+        }
+    }
 
     #[test]
     fn validates_server_endpoints() {

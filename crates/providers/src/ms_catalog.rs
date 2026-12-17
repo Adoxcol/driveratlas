@@ -1,8 +1,9 @@
 use crate::allowlist::validate_download_url;
 use crate::{DiscoveryContext, DriverProvider, ProviderError};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use driveratlas_core::{
     DeviceClass, DeviceRecord, DriverCandidate, DriverPackageType, DriverReleaseChannel,
-    DriverVersion, HwidMatchRank, ProviderId,
+    DriverVersion, HwidMatchRank, ProviderId, match_hwid_rank,
 };
 use reqwest::blocking::Client;
 use scraper::{Html, Selector};
@@ -19,6 +20,63 @@ impl Default for MicrosoftCatalogProvider {
 }
 
 impl MicrosoftCatalogProvider {
+    pub(crate) fn confirm_match(
+        &self,
+        candidate: &mut DriverCandidate,
+        device: &DeviceRecord,
+        architecture: &str,
+    ) -> Result<(), ProviderError> {
+        let details = candidate
+            .release_notes_url
+            .as_deref()
+            .ok_or_else(|| ProviderError::Parse("Catalog result has no package details".into()))?;
+        let details = validate_download_url(ProviderId::MicrosoftCatalog, details)?;
+        let html = self
+            .client
+            .get(details)
+            .send()?
+            .error_for_status()?
+            .text()?;
+        let (id, rank) = confirm_package_details(
+            &html,
+            &device.hardware_ids,
+            &device.compatible_ids,
+            architecture,
+        )?;
+        candidate.matched_hwid = Some(id);
+        candidate.match_rank = Some(rank);
+        Ok(())
+    }
+
+    pub(crate) fn resolve_download(
+        &self,
+        candidate: &mut DriverCandidate,
+    ) -> Result<(), ProviderError> {
+        let update_id = candidate
+            .release_notes_url
+            .as_deref()
+            .and_then(|url| url::Url::parse(url).ok())
+            .and_then(|url| {
+                url.query_pairs()
+                    .find(|(key, _)| key == "updateid")
+                    .map(|(_, value)| value.into_owned())
+            })
+            .filter(|id| extract_guid_token(id).as_deref() == Some(id.as_str()))
+            .ok_or_else(|| ProviderError::Parse("Catalog result has no update ID".into()))?;
+        let ids = serde_json::json!([{ "size": 0, "updateID": update_id, "uidInfo": update_id }]);
+        let dialog = self
+            .client
+            .post("https://www.catalog.update.microsoft.com/DownloadDialog.aspx")
+            .form(&[("updateIDs", ids.to_string())])
+            .send()?
+            .error_for_status()?
+            .text()?;
+        let (url, sha256) = parse_download_dialog(&dialog, &update_id)?;
+        candidate.download_url = Some(url);
+        candidate.expected_sha256 = sha256;
+        Ok(())
+    }
+
     pub fn new() -> Self {
         let client = Client::builder()
             .timeout(Duration::from_secs(10))
@@ -34,7 +92,20 @@ impl MicrosoftCatalogProvider {
         match_rank: Option<HwidMatchRank>,
     ) -> Result<Vec<DriverCandidate>, ProviderError> {
         let document = Html::parse_document(html);
-        let row_sel = Selector::parse("#ctl00_catalogBody_updateMatches tr")
+        let results_sel = Selector::parse("#ctl00_catalogBody_updateMatches")
+            .map_err(|e| ProviderError::Parse(format!("invalid results selector: {e}")))?;
+        let Some(results_table) = document.select(&results_sel).next() else {
+            let empty_sel = Selector::parse("#ctl00_catalogBody_noResultText").map_err(|e| {
+                ProviderError::Parse(format!("invalid empty results selector: {e}"))
+            })?;
+            if document.select(&empty_sel).next().is_some() {
+                return Ok(Vec::new());
+            }
+            return Err(ProviderError::Parse(
+                "unexpected Microsoft Update Catalog page".into(),
+            ));
+        };
+        let row_sel = Selector::parse("tr")
             .map_err(|e| ProviderError::Parse(format!("invalid row selector: {e}")))?;
         let td_sel = Selector::parse("td")
             .map_err(|e| ProviderError::Parse(format!("invalid td selector: {e}")))?;
@@ -42,7 +113,7 @@ impl MicrosoftCatalogProvider {
             .map_err(|e| ProviderError::Parse(format!("invalid a selector: {e}")))?;
 
         let mut results = Vec::new();
-        for row in document.select(&row_sel) {
+        for row in results_table.select(&row_sel) {
             let cells: Vec<_> = row.select(&td_sel).collect();
             if cells.len() < 7 {
                 continue;
@@ -68,7 +139,9 @@ impl MicrosoftCatalogProvider {
             let size_bytes = parse_human_size(&size_raw);
 
             let details_url = update_id.map(|uid| {
-                format!("https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid={uid}")
+                format!(
+                    "https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid={uid}"
+                )
             });
             if let Some(ref url) = details_url {
                 if validate_download_url(ProviderId::MicrosoftCatalog, url).is_err() {
@@ -120,6 +193,119 @@ fn extract_guid_token(raw: &str) -> Option<String> {
         }
     }
     None
+}
+
+fn confirm_package_details(
+    html: &str,
+    hardware_ids: &[String],
+    compatible_ids: &[String],
+    architecture: &str,
+) -> Result<(String, HwidMatchRank), ProviderError> {
+    let document = Html::parse_document(html);
+    let architecture = match architecture {
+        "x86_64" => "AMD64",
+        "x86" => "X86",
+        "aarch64" => "ARM64",
+        _ => {
+            return Err(ProviderError::Parse(
+                "Unrecognized Windows architecture".into(),
+            ));
+        }
+    };
+    let arch = Selector::parse("#archDiv").expect("valid selector");
+    if !document
+        .select(&arch)
+        .flat_map(|field| field.text())
+        .any(|value| value.trim().eq_ignore_ascii_case(architecture))
+    {
+        return Err(ProviderError::Parse(
+            "Catalog package architecture could not be confirmed".into(),
+        ));
+    }
+    let ids = Selector::parse("#driverhwIDs > div").expect("valid selector");
+    let supported_ids: Vec<_> = document
+        .select(&ids)
+        .map(|row| row.text().collect::<String>())
+        .collect();
+    let matched_id = hardware_ids
+        .iter()
+        .chain(compatible_ids)
+        .find(|id| {
+            supported_ids
+                .iter()
+                .any(|supported| supported.trim().eq_ignore_ascii_case(id.trim()))
+        })
+        .ok_or_else(|| {
+            ProviderError::Parse("Catalog package does not list a matching hardware ID".into())
+        })?;
+    let rank = match_hwid_rank(hardware_ids, compatible_ids, matched_id).ok_or_else(|| {
+        ProviderError::Parse("Catalog package could not be ranked for this device".into())
+    })?;
+    Ok((matched_id.clone(), rank))
+}
+
+fn parse_download_dialog(
+    html: &str,
+    update_id: &str,
+) -> Result<(String, Option<String>), ProviderError> {
+    fn assignment<'a>(line: &'a str, field: &str) -> Option<&'a str> {
+        line.trim()
+            .strip_prefix(field)?
+            .trim_start()
+            .strip_prefix('=')?
+            .trim()
+            .strip_suffix(';')?
+            .trim_end()
+            .strip_prefix('\'')?
+            .strip_suffix('\'')
+    }
+
+    let mut ids = html
+        .lines()
+        .filter_map(|line| assignment(line, "downloadInformation[0].updateID"));
+    if !ids
+        .next()
+        .is_some_and(|id| id.eq_ignore_ascii_case(update_id))
+        || ids.next().is_some()
+    {
+        return Err(ProviderError::Parse(
+            "Catalog download update ID did not match".into(),
+        ));
+    }
+    if html.lines().any(|line| {
+        line.trim_start()
+            .starts_with("downloadInformation[0].files[1]")
+    }) {
+        return Err(ProviderError::Parse(
+            "Catalog lists multiple files; a single driver package could not be selected".into(),
+        ));
+    }
+    let raw_url = html
+        .lines()
+        .find_map(|line| assignment(line, "downloadInformation[0].files[0].url"))
+        .ok_or_else(|| ProviderError::Parse("Catalog did not supply a download URL".into()))?;
+    let url = validate_download_url(ProviderId::MicrosoftCatalog, raw_url)?;
+    if !url.path().to_ascii_lowercase().ends_with(".cab") {
+        return Err(ProviderError::Parse(
+            "Catalog driver download is not a CAB package".into(),
+        ));
+    }
+    let sha256 = html
+        .lines()
+        .find_map(|line| assignment(line, "downloadInformation[0].files[0].sha256"))
+        .filter(|value| !value.is_empty())
+        .map(|value| {
+            let bytes = STANDARD
+                .decode(value)
+                .ok()
+                .filter(|bytes| bytes.len() == 32)
+                .ok_or_else(|| {
+                    ProviderError::Parse("Catalog supplied an invalid SHA-256 digest".into())
+                })?;
+            Ok::<_, ProviderError>(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+        })
+        .transpose()?;
+    Ok((url.into(), sha256))
 }
 
 fn parse_human_size(raw: &str) -> Option<u64> {
@@ -184,6 +370,71 @@ mod tests {
     use super::*;
 
     #[test]
+    fn confirms_catalog_hardware_and_architecture_before_download() {
+        let details = r#"<div id="archDiv"><span>Architecture:</span> AMD64 </div>
+            <div id="driverhwIDs"><div>usb\vid_0e8d&amp;pid_0616&amp;mi_00</div></div>"#;
+        let ids = [
+            r"USB\VID_0E8D&PID_0616&REV_0100&MI_00".into(),
+            r"USB\VID_0E8D&PID_0616&MI_00".into(),
+        ];
+        let (id, rank) = confirm_package_details(details, &ids, &[], "x86_64").unwrap();
+        assert_eq!(id, ids[1]);
+        assert_eq!(rank, HwidMatchRank::ExactHardwareId { hwid_index: 1 });
+        assert!(confirm_package_details(details, &ids, &[], "aarch64").is_err());
+        assert!(confirm_package_details(details, &ids[..1], &[], "x86_64").is_err());
+    }
+
+    #[test]
+    fn catalog_download_links_preserve_published_sha256() {
+        let id = "1664711f-ee64-4442-9e22-3c14d575b755";
+        let dialog = format!(
+            "downloadInformation[0].updateID ='{id}';\n\
+            downloadInformation[0].files[0].url = 'https://catalog.s.download.windowsupdate.com/example.cab';\n\
+            downloadInformation[0].files[0].sha256 = '04QLOSX6rU+itj7vJSMUUsETxlHc1Lxs9NoBmgjkU2Q=';"
+        );
+        let (url, digest) = parse_download_dialog(&dialog, id).unwrap();
+        assert!(url.ends_with("example.cab"));
+        assert_eq!(
+            digest.as_deref(),
+            Some("d3840b3925faad4fa2b63eef25231452c113c651dcd4bc6cf4da019a08e45364")
+        );
+        assert!(
+            parse_download_dialog(
+                &dialog.replace("catalog.s.download.windowsupdate.com", "example.com"),
+                id
+            )
+            .is_err()
+        );
+        assert!(parse_download_dialog(&dialog, "different-id").is_err());
+        assert!(
+            parse_download_dialog(
+                &(dialog + "\ndownloadInformation[0].files[1].url = 'another.cab';"),
+                id
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn distinguishes_no_matches_from_an_unexpected_catalog_page() {
+        let no_matches =
+            r#"<span id="ctl00_catalogBody_noResultText">We did not find any results</span>"#;
+        assert!(
+            MicrosoftCatalogProvider::parse_search_html(no_matches, "test", None)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            MicrosoftCatalogProvider::parse_search_html(
+                "<html>Temporary error</html>",
+                "test",
+                None
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn parses_microsoft_catalog_fixture_html() {
         let html = r#"
         <html><body>
@@ -215,10 +466,12 @@ mod tests {
             Some(DriverVersion::new(1125, 31, 603, 2026))
         );
         assert_eq!(items[0].size_bytes, Some((4.5 * 1024.0 * 1024.0) as u64));
-        assert!(items[0]
-            .release_notes_url
-            .as_deref()
-            .unwrap()
-            .contains("12345678-1234-1234-1234-1234567890ab"));
+        assert!(
+            items[0]
+                .release_notes_url
+                .as_deref()
+                .unwrap()
+                .contains("12345678-1234-1234-1234-1234567890ab")
+        );
     }
 }

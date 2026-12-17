@@ -2,8 +2,9 @@ use crate::allowlist::validate_download_url;
 use crate::{DiscoveryContext, DriverProvider, ProviderError};
 use driveratlas_core::{
     DeviceClass, DeviceRecord, DriverCandidate, DriverPackageType, DriverReleaseChannel,
-    DriverVersion, HwidMatchRank, ProviderId,
+    DriverVersion, ProviderId,
 };
+use percent_encoding::percent_decode_str;
 use reqwest::blocking::Client;
 use serde::Deserialize;
 use std::time::Duration;
@@ -50,6 +51,71 @@ struct NvidiaDownloadInfo {
     is_beta: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct NvidiaDetailsResponse {
+    #[serde(rename = "driverDetails")]
+    details: NvidiaDetails,
+}
+
+#[derive(Deserialize)]
+struct NvidiaDetails {
+    #[serde(rename = "IDS")]
+    entries: Vec<NvidiaDetailsEntry>,
+}
+
+#[derive(Deserialize)]
+struct NvidiaDetailsEntry {
+    #[serde(rename = "downloadInfo")]
+    info: NvidiaPackageDetails,
+}
+
+#[derive(Deserialize)]
+struct NvidiaPackageDetails {
+    #[serde(rename = "ID")]
+    id: String,
+    #[serde(rename = "DownloadURL")]
+    download_url: String,
+    series: Vec<NvidiaProductSeries>,
+}
+
+#[derive(Deserialize)]
+struct NvidiaProductSeries {
+    products: Vec<NvidiaProduct>,
+}
+
+#[derive(Deserialize)]
+struct NvidiaProduct {
+    #[serde(rename = "productName")]
+    name: String,
+}
+
+fn product_name(raw: &str) -> String {
+    let decoded = percent_decode_str(raw)
+        .decode_utf8_lossy()
+        .to_ascii_lowercase();
+    decoded
+        .trim()
+        .trim_start_matches("nvidia ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+impl NvidiaDetailsResponse {
+    fn supports(&self, details_id: &str, url: &str, model: &str) -> bool {
+        self.details.entries.iter().any(|entry| {
+            entry.info.id == details_id
+                && entry.info.download_url == url
+                && entry
+                    .info
+                    .series
+                    .iter()
+                    .flat_map(|series| &series.products)
+                    .any(|product| product_name(&product.name) == model)
+        })
+    }
+}
+
 impl NvidiaProvider {
     pub fn new() -> Self {
         let client = Client::builder()
@@ -60,20 +126,19 @@ impl NvidiaProvider {
         Self { client }
     }
 
-    pub fn parse_api_json(
-        json_text: &str,
-        matched_hwid: Option<&str>,
-    ) -> Result<Vec<DriverCandidate>, ProviderError> {
+    pub fn parse_api_json(json_text: &str) -> Result<Vec<DriverCandidate>, ProviderError> {
         let resp: NvidiaApiResponse = serde_json::from_str(json_text)
             .map_err(|e| ProviderError::Parse(format!("NVIDIA JSON error: {e}")))?;
 
         if resp.success.as_deref() == Some("0") {
-            return Ok(Vec::new());
+            return Err(ProviderError::Parse(
+                "NVIDIA driver lookup reported failure".into(),
+            ));
         }
 
-        let Some(ids) = resp.ids else {
-            return Ok(Vec::new());
-        };
+        let ids = resp
+            .ids
+            .ok_or_else(|| ProviderError::Parse("NVIDIA response omitted driver results".into()))?;
 
         let mut out = Vec::new();
         for item in ids {
@@ -83,12 +148,12 @@ impl NvidiaProvider {
                 continue;
             }
 
-            let download_url = info.download_url.filter(|u| {
-                validate_download_url(ProviderId::Nvidia, u).is_ok()
-            });
-            let details_url = info.details_url.filter(|u| {
-                validate_download_url(ProviderId::Nvidia, u).is_ok()
-            });
+            let download_url = info
+                .download_url
+                .filter(|u| validate_download_url(ProviderId::Nvidia, u).is_ok());
+            let details_url = info
+                .details_url
+                .filter(|u| validate_download_url(ProviderId::Nvidia, u).is_ok());
 
             let is_beta = info.is_beta.as_deref() == Some("1");
             let is_whql = info.is_whql.as_deref() == Some("1");
@@ -118,6 +183,7 @@ impl NvidiaProvider {
                 provider: ProviderId::Nvidia,
                 title: info
                     .name
+                    .map(|name| percent_decode_str(&name).decode_utf8_lossy().into_owned())
                     .unwrap_or_else(|| format!("NVIDIA GeForce Driver {version_raw}")),
                 version: normalized_ver,
                 version_raw,
@@ -129,8 +195,8 @@ impl NvidiaProvider {
                 package_type: DriverPackageType::GenericDch,
                 release_channel: channel,
                 supported_os: vec!["Windows 10/11 x64 DCH".to_string()],
-                matched_hwid: matched_hwid.map(str::to_string),
-                match_rank: matched_hwid.map(|_| HwidMatchRank::ExactHardwareId { hwid_index: 0 }),
+                matched_hwid: None,
+                match_rank: None,
                 is_security_update: false,
                 known_issues_summary: None,
             });
@@ -157,9 +223,14 @@ pub fn normalize_nvidia_marketing_to_windows(marketing: &str) -> Option<DriverVe
 }
 
 fn parse_mb_size(raw: &str) -> Option<u64> {
-    let num_part = raw.split_whitespace().next()?.replace(',', "");
-    let mb = num_part.parse::<f64>().ok()?;
-    Some((mb * 1024.0 * 1024.0) as u64)
+    let mut fields = raw.split_whitespace();
+    let value: f64 = fields.next()?.replace(',', "").parse().ok()?;
+    let bytes = match fields.next()?.to_ascii_uppercase().as_str() {
+        "MB" => 1024_f64.powi(2),
+        "GB" => 1024_f64.powi(3),
+        _ => return None,
+    };
+    Some((value * bytes) as u64)
 }
 
 impl DriverProvider for NvidiaProvider {
@@ -186,6 +257,11 @@ impl DriverProvider for NvidiaProvider {
             return Ok(Vec::new());
         }
 
+        if ctx.system_info.architecture != "x86_64" {
+            return Err(ProviderError::Parse(
+                "NVIDIA discovery currently supports Windows x64".into(),
+            ));
+        }
         // osID=135 is Windows 11 64-bit, osID=57 is Windows 10 64-bit.
         let os_id = if ctx.system_info.os_name.contains("11") {
             "135"
@@ -194,17 +270,77 @@ impl DriverProvider for NvidiaProvider {
         };
 
         let url = format!(
-            "https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&osID={os_id}&languageCode=1033&isWHQL=1&dch=1&sort1=0&numberOfResults=3"
+            "https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&osID={os_id}&languageCode=1033&isWHQL=1&dch=1&sort1=0&numberOfResults=6"
         );
 
         let body = self.client.get(url).send()?.error_for_status()?.text()?;
-        Self::parse_api_json(&body, device.hardware_ids.first().map(String::as_str))
+        let model = product_name(device.display_name());
+        let mut matches = Vec::new();
+        for candidate in Self::parse_api_json(&body)? {
+            let (Some(url), Some(notes)) = (&candidate.download_url, &candidate.release_notes_url)
+            else {
+                continue;
+            };
+            let package_url = validate_download_url(ProviderId::Nvidia, url)?;
+            if package_url.path().to_ascii_lowercase().contains("arm64") {
+                continue;
+            }
+            let details_url = validate_download_url(ProviderId::Nvidia, notes)?;
+            let Some(id) = details_url
+                .path()
+                .trim_end_matches('/')
+                .rsplit('/')
+                .next()
+                .filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
+            else {
+                continue;
+            };
+            let mut metadata_url = url::Url::parse("https://www.nvidia.com/services/com.nvidia.services/AEMDriversContent/getDownloadDetails")
+                .expect("valid NVIDIA metadata URL");
+            metadata_url.set_query(Some(&serde_json::json!({ "ddID": id }).to_string()));
+            let details: NvidiaDetailsResponse = self
+                .client
+                .get(metadata_url)
+                .send()?
+                .error_for_status()?
+                .json()?;
+            if details.supports(id, url, &model) {
+                matches.push(candidate);
+            }
+        }
+        if matches.is_empty() {
+            return Err(ProviderError::Parse(
+                "NVIDIA did not confirm this model for the returned packages".into(),
+            ));
+        }
+        Ok(matches)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notebook_product_never_matches_desktop_gpu() {
+        let details: NvidiaDetailsResponse = serde_json::from_str(r#"{
+            "driverDetails": {"IDS": [{"downloadInfo": {
+                "ID": "123", "DownloadURL": "https://download.nvidia.com/notebook.exe",
+                "series": [{"products": [{"productName": "NVIDIA%20GeForce%20RTX%205070%20Ti%20Laptop%20GPU"}]}]
+            }}]}
+        }"#).unwrap();
+        let url = "https://download.nvidia.com/notebook.exe";
+        assert!(details.supports(
+            "123",
+            url,
+            &product_name("NVIDIA GeForce RTX 5070 Ti Laptop GPU")
+        ));
+        assert!(!details.supports("123", url, &product_name("NVIDIA GeForce RTX 5070 Ti")));
+        assert_eq!(
+            parse_mb_size("1.04 GB"),
+            Some((1.04 * 1024_f64.powi(3)) as u64)
+        );
+    }
 
     #[test]
     fn normalizes_nvidia_marketing_versions() {
@@ -248,13 +384,10 @@ mod tests {
             ]
         }"#;
 
-        let parsed = NvidiaProvider::parse_api_json(fixture, Some(r"PCI\VEN_10DE&DEV_2786")).unwrap();
+        let parsed = NvidiaProvider::parse_api_json(fixture).unwrap();
         assert_eq!(parsed.len(), 2);
         assert!(parsed[0].download_url.is_some());
         assert_eq!(parsed[1].download_url, None);
-        assert_eq!(
-            parsed[0].version,
-            Some(DriverVersion::new(32, 0, 15, 6636))
-        );
+        assert_eq!(parsed[0].version, Some(DriverVersion::new(32, 0, 15, 6636)));
     }
 }

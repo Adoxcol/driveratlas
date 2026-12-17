@@ -4,11 +4,12 @@ use crate::nvidia::NvidiaProvider;
 use crate::wua::WuaProvider;
 use crate::{DiscoveryContext, DriverProvider};
 use driveratlas_core::{
-    DeviceClass, DeviceRecord, DriverCandidate, RecommendationChannel, ScanReport,
+    DeviceClass, DeviceRecord, ProviderId, RecommendationChannel, RecommendationState, ScanReport,
     VersionComparison, evaluate_device_candidates,
 };
+use serde::Serialize;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct DiscoveryReport {
     pub comparisons: Vec<VersionComparison>,
     pub warnings: Vec<String>,
@@ -43,7 +44,9 @@ impl ProviderRegistry {
 
         // Always query WUA's local cache (online=false) to avoid 30-90s full Windows Update
         // service stalls; online vendor/catalog queries run directly with bounded 10s timeouts.
-        let wua_provider = match WuaProvider::fetch_pending_drivers(false) {
+        let wua_entries = WuaProvider::fetch_pending_drivers(false);
+        let wua_available = wua_entries.is_ok();
+        let wua_provider = match wua_entries {
             Ok(entries) => WuaProvider::with_cached_entries(entries),
             Err(e) => {
                 warnings.push(format!("Windows Update Agent query skipped: {e}"));
@@ -61,6 +64,7 @@ impl ProviderRegistry {
             .map(str::to_ascii_lowercase);
 
         let mut catalog_queries_used = 0usize;
+        let mut catalog_queries_skipped = 0usize;
         let mut comparisons = Vec::new();
 
         for dev in &report.devices {
@@ -81,44 +85,93 @@ impl ProviderRegistry {
                 continue;
             }
 
-            let mut candidates: Vec<DriverCandidate> = Vec::new();
-
-            if wua_provider.supports_device(dev) {
-                match wua_provider.discover(dev, &ctx) {
-                    Ok(mut c) => candidates.append(&mut c),
-                    Err(e) => warnings.push(format!("WUA error for {}: {e}", dev.display_name())),
-                }
+            // Code 22 is a disabled device. Looking up updates cannot resolve it.
+            if dev.problem_code == Some(22) {
+                comparisons.push(evaluate_device_candidates(dev, Vec::new(), channel));
+                continue;
             }
 
-            if nvidia.supports_device(dev) {
-                match nvidia.discover(dev, &ctx) {
-                    Ok(mut c) => candidates.append(&mut c),
-                    Err(e) => warnings.push(format!("NVIDIA error for {}: {e}", dev.display_name())),
-                }
-            }
-
-            if intel.supports_device(dev) {
-                match intel.discover(dev, &ctx) {
-                    Ok(mut c) => candidates.append(&mut c),
-                    Err(e) => warnings.push(format!("Intel error for {}: {e}", dev.display_name())),
-                }
-            }
-
-            if self.online
+            let catalog_applicable = self.online
                 && catalog.supports_device(dev)
-                && catalog_queries_used < self.max_catalog_queries
-                && !dev.instance_id.to_ascii_uppercase().starts_with("SWD\\")
-            {
+                && !dev.instance_id.to_ascii_uppercase().starts_with("SWD\\");
+            let catalog_within_limit = catalog_queries_used < self.max_catalog_queries;
+            let check_catalog = catalog_applicable && catalog_within_limit;
+            let skip_catalog = catalog_applicable && !catalog_within_limit;
+            if check_catalog {
                 catalog_queries_used += 1;
-                match catalog.discover(dev, &ctx) {
-                    Ok(mut c) => candidates.append(&mut c),
-                    Err(e) => {
-                        warnings.push(format!("MS Catalog error for {}: {e}", dev.display_name()))
+            }
+            if skip_catalog {
+                catalog_queries_skipped += 1;
+            }
+            let providers: [Option<&dyn DriverProvider>; 4] = [
+                wua_available.then_some(&wua_provider),
+                self.online.then_some(&nvidia),
+                self.online.then_some(&intel),
+                check_catalog.then_some(&catalog),
+            ];
+            let incomplete = skip_catalog || (!wua_available && wua_provider.supports_device(dev));
+            let mut comparison = check_device(
+                dev,
+                &ctx,
+                channel,
+                providers.into_iter().flatten(),
+                incomplete,
+                &mut warnings,
+            );
+            if let Some(mut package) = comparison
+                .update_candidate()
+                .filter(|candidate| candidate.provider == ProviderId::MicrosoftCatalog)
+                .cloned()
+            {
+                if let Err(error) =
+                    catalog.confirm_match(&mut package, dev, &ctx.system_info.architecture)
+                {
+                    comparison.state = RecommendationState::CheckIncomplete;
+                    comparison.reason = format!(
+                        "The Catalog package could not be confirmed for this device: {error}"
+                    );
+                    comparison.recommended_candidate = None;
+                    warnings.push(format!(
+                        "Catalog compatibility check for {} failed: {error}",
+                        dev.display_name()
+                    ));
+                    comparisons.push(comparison);
+                    continue;
+                }
+                match catalog.resolve_download(&mut package) {
+                    Ok(()) => {
+                        for candidate in comparison
+                            .all_candidates
+                            .iter_mut()
+                            .chain(comparison.latest_candidate.iter_mut())
+                        {
+                            if candidate.provider == package.provider
+                                && candidate.release_notes_url == package.release_notes_url
+                            {
+                                candidate.clone_from(&package);
+                            }
+                        }
+                        comparison.recommended_candidate = Some(package);
+                    }
+                    Err(error) => {
+                        comparison.recommended_candidate = Some(package);
+                        comparison
+                            .reason
+                            .push_str(" The Catalog package could not be resolved for download.");
+                        warnings.push(format!(
+                            "Catalog download lookup for {} failed: {error}",
+                            dev.display_name()
+                        ));
                     }
                 }
             }
+            comparisons.push(comparison);
+        }
 
-            comparisons.push(evaluate_device_candidates(dev, candidates, channel));
+        if catalog_queries_skipped > 0 {
+            warnings.push(format!(
+                "Microsoft Update Catalog query limit reached. Skipped {catalog_queries_skipped} devices."
+            ));
         }
 
         DiscoveryReport {
@@ -126,6 +179,44 @@ impl ProviderRegistry {
             warnings,
         }
     }
+}
+
+fn check_device<'a>(
+    device: &DeviceRecord,
+    ctx: &DiscoveryContext<'_>,
+    channel: RecommendationChannel,
+    providers: impl Iterator<Item = &'a dyn DriverProvider>,
+    mut incomplete: bool,
+    warnings: &mut Vec<String>,
+) -> VersionComparison {
+    let mut candidates = Vec::new();
+    let mut checked = false;
+    for provider in providers.filter(|p| p.supports_device(device)) {
+        checked = true;
+        match provider.discover(device, ctx) {
+            Ok(found) => candidates.extend(found),
+            Err(err) => {
+                incomplete = true;
+                warnings.push(format!(
+                    "{} error for {}: {err}",
+                    provider.id(),
+                    device.display_name()
+                ));
+            }
+        }
+    }
+
+    let mut comparison = evaluate_device_candidates(device, candidates, channel);
+    if comparison.state == RecommendationState::UpToDate {
+        if incomplete {
+            comparison.state = RecommendationState::CheckIncomplete;
+            comparison.reason = "Some update sources could not be checked for this device.".into();
+        } else if !checked {
+            comparison.state = RecommendationState::CheckIncomplete;
+            comparison.reason = "No enabled update source could check this device.".into();
+        }
+    }
+    comparison
 }
 
 fn is_discovery_target(dev: &DeviceRecord) -> bool {
@@ -140,4 +231,92 @@ fn is_discovery_target(dev: &DeviceRecord) -> bool {
         .as_deref()
         .unwrap_or("")
         .eq_ignore_ascii_case("Microsoft")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ProviderError;
+    use driveratlas_core::DriverCandidate;
+
+    struct FailedProvider;
+
+    impl DriverProvider for FailedProvider {
+        fn id(&self) -> driveratlas_core::ProviderId {
+            driveratlas_core::ProviderId::Intel
+        }
+
+        fn supports_device(&self, _: &DeviceRecord) -> bool {
+            true
+        }
+
+        fn discover(
+            &self,
+            _: &DeviceRecord,
+            _: &DiscoveryContext<'_>,
+        ) -> Result<Vec<DriverCandidate>, ProviderError> {
+            Err(ProviderError::Parse("unexpected response".into()))
+        }
+    }
+
+    #[test]
+    fn failed_provider_does_not_turn_empty_results_into_up_to_date() {
+        let device = serde_json::from_value(serde_json::json!({
+            "instance_id": "test-device", "friendly_name": "Test network adapter",
+            "description": "", "class": "Network", "raw_class": "Net", "manufacturer": "",
+            "hardware_ids": ["PCI\\VEN_8086&DEV_1234"], "compatible_ids": [],
+            "inf_path": "oem10.inf", "extended_infs": [], "package_type": "GenericDch",
+            "signature_status": "Unknown", "is_present": true, "has_problem": false
+        }))
+        .unwrap();
+        let system_info = serde_json::from_value(serde_json::json!({
+            "os_name": "Windows 11", "display_version": "", "build_number": "26300", "ubr": 0,
+            "architecture": "x86_64", "system_manufacturer": "", "system_product": "",
+            "baseboard_manufacturer": "", "baseboard_product": "", "is_oem_system": false
+        }))
+        .unwrap();
+        let ctx = DiscoveryContext {
+            system_info: &system_info,
+            online: true,
+        };
+        let wua = WuaProvider::with_cached_entries(Vec::new());
+        let successful: &dyn DriverProvider = &wua;
+        let failed: &dyn DriverProvider = &FailedProvider;
+
+        for (providers, skipped_source, expected) in [
+            (vec![successful], false, RecommendationState::UpToDate),
+            (vec![successful], true, RecommendationState::CheckIncomplete),
+            (
+                vec![successful, failed],
+                false,
+                RecommendationState::CheckIncomplete,
+            ),
+        ] {
+            let provider_failed = providers.len() > 1;
+            let mut warnings = Vec::new();
+            let comparison = check_device(
+                &device,
+                &ctx,
+                RecommendationChannel::Stable,
+                providers.into_iter(),
+                skipped_source,
+                &mut warnings,
+            );
+            assert_eq!(comparison.state, expected);
+            if provider_failed {
+                let json = serde_json::to_value(DiscoveryReport {
+                    comparisons: vec![comparison],
+                    warnings,
+                })
+                .unwrap();
+                assert_eq!(json["comparisons"][0]["state"], "CheckIncomplete");
+                assert!(
+                    json["warnings"][0]
+                        .as_str()
+                        .unwrap()
+                        .contains("unexpected response")
+                );
+            }
+        }
+    }
 }

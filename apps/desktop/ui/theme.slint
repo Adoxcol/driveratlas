@@ -1,40 +1,42 @@
 export global Theme {
-    in-out property <bool> dark-mode: true;
+    in-out property <bool> dark-mode: false;
     in-out property <bool> large-text: false;
 
-    // Typography scale (WCAG 1.4.4 compliant, 12px minimum floor, +15% in large-text mode)
     out property <length> font-caption: large-text ? 14px : 12px;
-    out property <length> font-body: large-text ? 15px : 13px;
-    out property <length> font-subtitle: large-text ? 16px : 14px;
-    out property <length> font-title: large-text ? 18px : 16px;
-    out property <length> font-heading: large-text ? 22px : 19px;
+    out property <length> font-body: large-text ? 16px : 14px;
+    out property <length> font-subtitle: large-text ? 19px : 16px;
+    out property <length> font-title: large-text ? 22px : 19px;
+    out property <length> font-heading: large-text ? 36px : 32px;
 
-    // Material 3 Tonal Surfaces (audited for WCAG 2.0 AA/AAA contrast)
-    out property <color> surface: dark-mode ? #0F1115 : #F4F6F9;
-    out property <color> surface-container-low: dark-mode ? #161920 : #ECEFF4;
-    out property <color> surface-container: dark-mode ? #1C2028 : #FFFFFF;
-    out property <color> surface-container-high: dark-mode ? #242934 : #E4E9F2;
-    out property <color> surface-hover: dark-mode ? #2A303D : #EEF2F8;
-    out property <color> surface-selected: dark-mode ? #1E3252 : #DCE8FC;
+    out property <color> surface: dark-mode ? #111A18 : #F4F5EF;
+    out property <color> surface-container-low: dark-mode ? #1A2522 : #F1F3EC;
+    out property <color> surface-container: dark-mode ? #192420 : #FFFFFF;
+    out property <color> surface-hover: dark-mode ? #253530 : #F2F6EF;
+    out property <color> surface-selected: dark-mode ? #29483D : #E1F2E7;
+    out property <color> on-surface: dark-mode ? #EDF6F0 : #172821;
+    out property <color> on-surface-variant: dark-mode ? #D1E1D7 : #425347;
+    out property <color> outline-variant: dark-mode ? #33463E : #D9E0D5;
+    out property <color> focus-ring: dark-mode ? #8CE5BA : #18724E;
 
-    // Typography, Borders & Focus Ring
-    out property <color> on-surface: dark-mode ? #F1F3F6 : #111418;
-    out property <color> on-surface-variant: dark-mode ? #B8C0CC : #444B57;
-    out property <color> outline-variant: dark-mode ? #343B48 : #CBD2DF;
-    out property <color> focus-ring: dark-mode ? #A8C7FA : #0B57D0;
+    out property <color> primary: dark-mode ? #A6E9C4 : #20583F;
+    out property <color> primary-hover: dark-mode ? #BBF2D4 : #286247;
+    out property <color> on-primary: dark-mode ? #142C21 : #FFFFFF;
+    out property <color> primary-container: dark-mode ? #29483D : #E1F2E7;
 
-    // Material Primary Accent
-    out property <color> primary: dark-mode ? #8AB4F8 : #0B57D0;
-    out property <color> primary-container: dark-mode ? #1B355C : #D3E3FD;
-    out property <color> on-primary-container: dark-mode ? #D7E6FF : #041E49;
+    out property <color> rail: #142A24;
+    out property <color> rail-hover: #203B32;
+    out property <color> rail-current: #2A493D;
+    out property <color> rail-line: #385448;
+    out property <color> rail-text: #EFF7F0;
+    out property <color> rail-muted: #BCD0C5;
+    out property <color> mint: #B1EAC8;
 
-    // Semantic Status Tokens (paired with non-color symbol prefixes per WCAG 1.4.1)
-    out property <color> status-green-bg: dark-mode ? #123320 : #E1F5E8;
-    out property <color> status-green-fg: dark-mode ? #9AE6B4 : #0F5132;
-    out property <color> status-amber-bg: dark-mode ? #38250A : #FEF3C7;
-    out property <color> status-amber-fg: dark-mode ? #FDE68A : #78350F;
-    out property <color> status-red-bg: dark-mode ? #3D1518 : #FEE2E2;
-    out property <color> status-red-fg: dark-mode ? #FCA5A5 : #7F1D1D;
-    out property <color> status-grey-bg: dark-mode ? #272C36 : #E5E7EB;
-    out property <color> status-grey-fg: dark-mode ? #D1D5DB : #1F2937;
+    out property <color> status-green-bg: dark-mode ? #244334 : #E5F4E9;
+    out property <color> status-green-fg: dark-mode ? #D0F8DD : #205537;
+    out property <color> status-amber-bg: dark-mode ? #3E3323 : #FAF0DA;
+    out property <color> status-amber-fg: dark-mode ? #F8E3AC : #674615;
+    out property <color> status-red-bg: dark-mode ? #492C2A : #FBECEA;
+    out property <color> status-red-fg: dark-mode ? #FFD1CA : #872D26;
+    out property <color> status-grey-bg: dark-mode ? #2D3934 : #EEF1EC;
+    out property <color> status-grey-fg: dark-mode ? #D5E5DB : #34463C;
 }

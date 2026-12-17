@@ -4,11 +4,11 @@ mod wcag;
 
 use clap::Parser;
 use driveratlas_core::{
-    DeviceClass, DeviceRecord, DriverPackageType, ProviderId, RecommendationChannel,
-    RecommendationState, ScanReport, VersionComparison,
+    DeviceClass, DeviceRecord, DriverPackageType, HwidMatchRank, ProviderId, RecommendationChannel,
+    RecommendationState, ScanReport, SignatureStatus, VersionComparison,
 };
 use driveratlas_providers::downloader::{
-    DownloadRequest, default_downloads_dir, download_and_verify,
+    DownloadRequest, DownloadResult, default_downloads_dir, download_and_verify,
 };
 use driveratlas_providers::intelligence_client::{
     IntelligenceClient, IntelligenceQueryPayload, infer_device_provider_id,
@@ -57,7 +57,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let db_path = default_db_path();
     let dl_dir = default_downloads_dir();
 
-    let mut initial_dark = true;
+    let mut initial_dark = false;
     let mut initial_large_text = false;
     let mut initial_channel = RecommendationChannel::Stable;
     let mut initial_intel_url = String::new();
@@ -176,10 +176,21 @@ fn main() -> Result<(), slint::PlatformError> {
                 let _ = store.set_setting("intelligence_server_url", &trimmed);
                 let _ = store.set_setting("multi_monitor", if mm { "true" } else { "false" });
             }
-            {
+            let settings_changed = {
                 let mut st = state_ref.lock().unwrap();
+                let changed = st.intelligence_url != trimmed || st.multi_monitor != mm;
                 st.intelligence_url = trimmed.clone();
                 st.multi_monitor = mm;
+                if changed {
+                    st.assessments.clear();
+                }
+                changed
+            };
+            win.set_intelligence_server_url(trimmed.as_str().into());
+            win.set_multi_monitor_flag(mm);
+            if settings_changed {
+                win.set_intelligence_rows(ModelRc::default());
+                reapply_filter(&win, &state_ref);
             }
             if trimmed.is_empty() {
                 win.set_intelligence_status_text("Local-only mode active (no Intelligence Server configured).".into());
@@ -189,24 +200,63 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    // Verified Download callback
+    {
+        let weak = window.as_weak();
+        let state_ref = Arc::clone(&state);
+        window.on_show_issues_requested(move || {
+            let Some(win) = weak.upgrade() else { return; };
+            {
+                let mut st = state_ref.lock().unwrap();
+                st.search_query.clear();
+                st.active_filter = "issues".into();
+            }
+            win.set_search_query("".into());
+            win.set_active_filter("issues".into());
+            reapply_filter(&win, &state_ref);
+        });
+    }
+
+    {
+        let weak = window.as_weak();
+        let state_ref = Arc::clone(&state);
+        window.on_review_requested(move |instance_id| {
+            let Some(win) = weak.upgrade() else { return; };
+            let review = if win.get_scanning() || win.get_checking_updates() {
+                None
+            } else {
+                state_ref.lock().unwrap().comparisons.get(instance_id.as_str())
+                    .and_then(comparison_to_review)
+            };
+            win.set_update_review(review.unwrap_or_default());
+        });
+    }
+
+    // Download callback
     {
         let weak = window.as_weak();
         let state_ref = Arc::clone(&state);
         let cancel_ref = Arc::clone(&cancel_download);
         let target_dir = dl_dir.clone();
-        window.on_download_requested(move |provider_slug, url, title| {
-            if let Some(win) = weak.upgrade() {
-                trigger_verified_download(
-                    win,
-                    Arc::clone(&state_ref),
-                    Arc::clone(&cancel_ref),
-                    provider_slug.to_string(),
-                    url.to_string(),
-                    title.to_string(),
-                    target_dir.clone(),
-                );
+        window.on_download_requested(move |instance_id| {
+            let Some(win) = weak.upgrade() else { return; };
+            if win.get_scanning() || win.get_checking_updates()
+                || win.get_update_review().instance_id != instance_id {
+                return;
             }
+            let (req, title) = {
+                let st = state_ref.lock().unwrap();
+                let Some(comparison) = st.comparisons.get(instance_id.as_str()) else { return; };
+                let Some(candidate) = comparison.update_candidate() else { return; };
+                let Some(url) = candidate.download_url.clone() else { return; };
+                (DownloadRequest {
+                    provider: candidate.provider,
+                    url,
+                    target_dir: target_dir.clone(),
+                    filename_override: None,
+                    expected_sha256: candidate.expected_sha256.clone(),
+                }, comparison.device_name.clone())
+            };
+            trigger_verified_download(win, Arc::clone(&state_ref), Arc::clone(&cancel_ref), req, title);
         });
     }
 
@@ -224,6 +274,22 @@ fn main() -> Result<(), slint::PlatformError> {
         let state_ref = Arc::clone(&state);
         window.on_inspect_instance_requested(move |instance_id| {
             if let Some(win) = weak.upgrade() {
+                let hidden_by_filter = !state_ref
+                    .lock()
+                    .unwrap()
+                    .filtered_rows
+                    .iter()
+                    .any(|row| row.instance_id == instance_id);
+                if hidden_by_filter {
+                    {
+                        let mut st = state_ref.lock().unwrap();
+                        st.active_filter = "all".into();
+                        st.search_query.clear();
+                    }
+                    win.set_active_filter("all".into());
+                    win.set_search_query("".into());
+                    reapply_filter(&win, &state_ref);
+                }
                 let st = state_ref.lock().unwrap();
                 if let Some((idx, row)) = st
                     .filtered_rows
@@ -300,7 +366,23 @@ fn main() -> Result<(), slint::PlatformError> {
                 let _ = store.set_setting("channel", channel.label());
             }
             if let Some(win) = weak.upgrade() {
-                state_ref.lock().unwrap().channel = channel;
+                {
+                    let mut st = state_ref.lock().unwrap();
+                    if st.channel == channel {
+                        return;
+                    }
+                    st.channel = channel;
+                    st.comparisons.clear();
+                    st.assessments.clear();
+                }
+                win.set_updates(ModelRc::default());
+                win.set_update_review(UpdateReview::default());
+                win.set_available_updates_count(0);
+                win.set_update_check_summary("".into());
+                win.set_intelligence_rows(ModelRc::default());
+                if !win.get_intelligence_server_url().is_empty() {
+                    win.set_intelligence_status_text("Channel changed. Query intelligence to refresh assessments.".into());
+                }
                 reapply_filter(&win, &state_ref);
             }
         });
@@ -316,7 +398,7 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             if let Some(win) = weak.upgrade() {
                 win.set_status_banner_text(
-                    format!("Switched to {} Material 3 theme (WCAG 2.0 AA/AAA).", if dark { "Dark" } else { "Light" }).into(),
+                    if dark { "Dark theme enabled." } else { "Light theme enabled." }.into(),
                 );
             }
         });
@@ -399,6 +481,7 @@ fn trigger_background_scan(
             win.set_scanning(false);
             match scan_res {
                 Ok(report) => {
+                    win.set_status_banner_text("".into());
                     apply_report_to_ui(&win, &state, &report);
                     refresh_history(&win, &db_path);
                 }
@@ -424,6 +507,7 @@ fn trigger_update_check(window: DriverAtlasWindow, state: Arc<Mutex<AppState>>) 
     };
 
     window.set_checking_updates(true);
+    window.set_update_review(UpdateReview::default());
     window.set_update_check_summary("Querying local WUA cache and official NVIDIA, Intel, and Microsoft Update Catalog endpoints...".into());
     let weak = window.as_weak();
 
@@ -438,20 +522,27 @@ fn trigger_update_check(window: DriverAtlasWindow, state: Arc<Mutex<AppState>>) 
             win.set_checking_updates(false);
 
             let mut update_rows = Vec::new();
-            let mut actionable_count = 0i32;
+            let mut available_count = 0;
+            let mut device_problem_count = 0;
+            let mut incomplete_count = 0;
 
             {
                 let mut st = state.lock().unwrap();
+                if st.channel != channel || st.latest_report.as_ref().map(|r| &r.scan_id) != Some(&report.scan_id) {
+                    return;
+                }
                 st.comparisons.clear();
                 for cmp in discovery.comparisons {
-                    if matches!(
+                    if cmp.state == RecommendationState::CheckIncomplete {
+                        incomplete_count += 1;
+                    }
+                    if cmp.update_candidate().is_some() {
+                        available_count += 1;
+                    } else if matches!(
                         cmp.state,
-                        RecommendationState::Recommended
-                            | RecommendationState::SecurityUpdate
-                            | RecommendationState::UseCaution
-                            | RecommendationState::MissingDriver
+                        RecommendationState::MissingDriver | RecommendationState::DeviceProblem
                     ) {
-                        actionable_count += 1;
+                        device_problem_count += 1;
                     }
                     update_rows.push(comparison_to_update_row(&cmp));
                     st.comparisons.insert(cmp.device_instance_id.clone(), cmp);
@@ -459,18 +550,17 @@ fn trigger_update_check(window: DriverAtlasWindow, state: Arc<Mutex<AppState>>) 
             }
 
             let checked_count = update_rows.len();
-            let summary = if discovery.warnings.is_empty() {
-                format!(
-                    "Checked {checked_count} key hardware devices · {actionable_count} actionable items."
-                )
-            } else {
-                format!(
-                    "Checked {checked_count} devices ({actionable_count} actionable). Warnings: {}",
-                    discovery.warnings.join("; ")
-                )
-            };
+            let mut summary = format!(
+                "Checked {checked_count} devices · Updates: {available_count} · Device issues: {device_problem_count}."
+            );
+            if incomplete_count > 0 {
+                summary.push_str(&format!(" Incomplete checks: {incomplete_count}."));
+            }
+            if !discovery.warnings.is_empty() {
+                summary.push_str(&format!(" Warnings: {}", discovery.warnings.join("; ")));
+            }
 
-            win.set_available_updates_count(actionable_count);
+            win.set_available_updates_count(available_count);
             win.set_update_check_summary(summary.into());
             win.set_updates(ModelRc::from(Rc::new(VecModel::from(update_rows))));
             reapply_filter(&win, &state);
@@ -553,9 +643,6 @@ fn trigger_intelligence_query(
                     let version_key = ver
                         .vendor_display(vid.as_deref())
                         .unwrap_or_else(|| ver.to_string());
-                    let cache_key =
-                        format!("{}:{}:{}", provider.slug(), version_key, channel.label());
-
                     let payload = IntelligenceQueryPayload {
                         provider,
                         driver_version: version_key,
@@ -569,6 +656,7 @@ fn trigger_intelligence_query(
                             multi_monitor: Some(multi_monitor),
                         },
                     };
+                    let cache_key = client.reputation_cache_key(&payload);
 
                     let (assessment_opt, from_cache) = match client.query_reputation(&payload) {
                         Ok(a) => {
@@ -646,6 +734,17 @@ fn trigger_intelligence_query(
                 return;
             };
             win.set_querying_intelligence(false);
+            {
+                let mut st = state.lock().unwrap();
+                if st.intelligence_url != url || st.multi_monitor != multi_monitor || st.channel != channel {
+                    return;
+                }
+                if st.latest_report.as_ref().map(|r| &r.scan_id) != Some(&report.scan_id) {
+                    win.set_intelligence_status_text("Hardware was rescanned. Query Intelligence again for the current scan.".into());
+                    return;
+                }
+                st.assessments = map_out;
+            }
             let status = if live_hits > 0 {
                 format!("Queried {live_hits} devices from {url} (and {cache_hits} from cache).")
             } else if cache_hits > 0 {
@@ -658,7 +757,6 @@ fn trigger_intelligence_query(
             };
             win.set_intelligence_status_text(status.into());
             win.set_intelligence_rows(ModelRc::from(Rc::new(VecModel::from(rows_out))));
-            state.lock().unwrap().assessments = map_out;
             reapply_filter(&win, &state);
             update_ram_indicator(&win);
         });
@@ -669,17 +767,12 @@ fn trigger_verified_download(
     window: DriverAtlasWindow,
     state: Arc<Mutex<AppState>>,
     cancel_flag: Arc<AtomicBool>,
-    provider_slug: String,
-    url: String,
+    req: DownloadRequest,
     title: String,
-    target_dir: std::path::PathBuf,
 ) {
     if window.get_downloading() {
         return;
     }
-    let Some(provider_id) = provider_from_slug(&provider_slug) else {
-        return;
-    };
 
     cancel_flag.store(false, Ordering::Relaxed);
     window.set_downloading(true);
@@ -690,12 +783,12 @@ fn trigger_verified_download(
             0,
             DownloadRow {
                 title: title.clone().into(),
-                provider_label: provider_id.label().into(),
+                provider_label: req.provider.label().into(),
                 status_label: "Downloading".into(),
                 status_level: 3,
                 progress_text: "Starting...".into(),
                 sha256_hex: "".into(),
-                signature_status: "Pending".into(),
+                sha256_status: "".into(),
                 file_path: "".into(),
             },
         );
@@ -706,14 +799,6 @@ fn trigger_verified_download(
 
     let weak = window.as_weak();
     std::thread::spawn(move || {
-        let req = DownloadRequest {
-            provider: provider_id,
-            url,
-            target_dir,
-            filename_override: None,
-            expected_sha256: None,
-        };
-
         let mut last_reported = 0u64;
         let weak_prog = weak.clone();
         let state_prog = Arc::clone(&state);
@@ -752,20 +837,11 @@ fn trigger_verified_download(
             let mut st = state.lock().unwrap();
             if let Some(row) = st.downloads.get_mut(row_index) {
                 match result {
-                    Ok(res) => {
-                        row.status_label = "Verified".into();
-                        row.status_level = 0;
-                        row.progress_text =
-                            format!("{:.2} MB", res.bytes_written as f64 / (1024.0 * 1024.0)).into();
-                        row.sha256_hex = res.sha256_hex.into();
-                        row.signature_status = res.signature_status.label().into();
-                        row.file_path = res.file_path.to_string_lossy().as_ref().into();
-                    }
+                    Ok(res) => apply_download_result(row, res),
                     Err(e) => {
                         row.status_label = "Failed".into();
                         row.status_level = 2;
                         row.progress_text = format!("{e}").into();
-                        row.signature_status = "Not verified".into();
                     }
                 }
             }
@@ -775,16 +851,27 @@ fn trigger_verified_download(
     });
 }
 
-fn provider_from_slug(slug: &str) -> Option<ProviderId> {
-    match slug {
-        "nvidia" => Some(ProviderId::Nvidia),
-        "intel" => Some(ProviderId::Intel),
-        "ms-catalog" => Some(ProviderId::MicrosoftCatalog),
-        "wua" => Some(ProviderId::MicrosoftWua),
-        "dell" => Some(ProviderId::Dell),
-        "lenovo" => Some(ProviderId::Lenovo),
-        _ => None,
+fn apply_download_result(row: &mut DownloadRow, result: DownloadResult) {
+    let (status, level) = match result.signature_status {
+        SignatureStatus::VerifiedMicrosoft | SignatureStatus::VerifiedVendor => {
+            ("Signature verified", 0)
+        }
+        SignatureStatus::Invalid => ("Signature check failed", 2),
+        SignatureStatus::Unsigned => ("Unsigned", 1),
+        SignatureStatus::CatalogSigned | SignatureStatus::Unknown => ("Signature unverified", 1),
+    };
+    row.status_label = status.into();
+    row.status_level = level;
+    row.progress_text =
+        format!("{:.2} MB", result.bytes_written as f64 / (1024.0 * 1024.0)).into();
+    row.sha256_status = match result.sha256_verified {
+        Some(true) => "Matched expected hash",
+        Some(false) => "Hash mismatch",
+        None => "No expected hash available",
     }
+    .into();
+    row.sha256_hex = result.sha256_hex.into();
+    row.file_path = result.file_path.to_string_lossy().as_ref().into();
 }
 
 fn comparison_to_update_row(cmp: &VersionComparison) -> UpdateRow {
@@ -811,12 +898,8 @@ fn comparison_to_update_row(cmp: &VersionComparison) -> UpdateRow {
             .map(|c| c.version_raw.as_str())
             .unwrap_or("—")
             .into(),
-        provider_label: rec.map(|c| c.provider.label()).unwrap_or("—").into(),
-        provider_slug: rec.map(|c| c.provider.slug()).unwrap_or("").into(),
-        download_url: rec
-            .and_then(|c| c.download_url.as_deref())
-            .unwrap_or("")
-            .into(),
+        provider_label: rec.or(latest).map(|c| c.provider.label()).unwrap_or("—").into(),
+        reviewable: cmp.update_candidate().is_some(),
         status_label: cmp.state.label().into(),
         status_level: state_to_level(cmp.state),
         reason: cmp.reason.as_str().into(),
@@ -824,15 +907,59 @@ fn comparison_to_update_row(cmp: &VersionComparison) -> UpdateRow {
     }
 }
 
+fn comparison_to_review(comparison: &VersionComparison) -> Option<UpdateReview> {
+    let candidate = comparison.update_candidate()?;
+    let match_description = match (candidate.provider, candidate.match_rank) {
+        (ProviderId::Intel, _) => "Intel search used the device name. The package’s hardware IDs haven’t been confirmed.",
+        (ProviderId::Nvidia, _) => "NVIDIA lists this GPU model as supported for the package.",
+        (_, Some(HwidMatchRank::ExactHardwareIdWithSubsys { .. })) => "Exact hardware ID match, including the subsystem ID.",
+        (_, Some(HwidMatchRank::ExactHardwareId { .. })) => "Exact match to one of this device’s hardware IDs.",
+        (_, Some(HwidMatchRank::CompatibleId { .. })) => "Matches a Windows compatible ID. This is a broader match than an exact hardware ID.",
+        _ => "No exact hardware ID match is available.",
+    };
+    let matched_id = if candidate.provider == ProviderId::Intel { "" } else { candidate.matched_hwid.as_deref().unwrap_or("") };
+    let has_download = candidate.download_url.is_some();
+    let (checksum_note, unavailable_note) = if has_download {
+        let note = if candidate.expected_sha256.is_some() {
+            "DriverAtlas checks the Windows signature and compares SHA-256 with the published checksum."
+        } else {
+            "DriverAtlas checks the Windows signature and computes SHA-256. The source didn’t supply a checksum to compare."
+        };
+        (note, "")
+    } else if candidate.provider == ProviderId::MicrosoftWua {
+        ("", "Check Windows Update for this package. DriverAtlas doesn’t have a direct download link.")
+    } else {
+        ("", "This source didn’t provide a direct download for the package.")
+    };
+    Some(UpdateReview {
+        instance_id: comparison.device_instance_id.as_str().into(),
+        device_name: comparison.device_name.as_str().into(),
+        installed_version: comparison.installed_version.map(|version| version.to_string()).unwrap_or_else(|| "Not detected".into()).into(),
+        proposed_version: candidate.version_raw.as_str().into(),
+        package_title: candidate.title.as_str().into(),
+        provider_label: candidate.provider.label().into(),
+        reason: comparison.reason.as_str().into(),
+        match_description: match_description.into(),
+        matched_id: matched_id.into(),
+        checksum_note: checksum_note.into(),
+        unavailable_note: unavailable_note.into(),
+        status_label: comparison.state.label().into(),
+        status_level: state_to_level(comparison.state),
+        has_download,
+    })
+}
+
 fn state_to_level(state: RecommendationState) -> i32 {
     match state {
         RecommendationState::UpToDate | RecommendationState::Recommended => 0,
         RecommendationState::OptionalUpdate
         | RecommendationState::UseCaution
+        | RecommendationState::CheckIncomplete
         | RecommendationState::InsufficientData => 1,
         RecommendationState::Avoid
         | RecommendationState::Incompatible
         | RecommendationState::SecurityUpdate
+        | RecommendationState::DeviceProblem
         | RecommendationState::MissingDriver => 2,
     }
 }
@@ -864,7 +991,22 @@ fn apply_report_to_ui(
     window.set_missing_devices(report.summary.missing_driver_devices as i32);
     window.set_oem_dch_count(report.summary.oem_dch_drivers as i32);
 
-    state.lock().unwrap().latest_report = Some(report.clone());
+    let had_assessments = {
+        let mut st = state.lock().unwrap();
+        let had_assessments = !st.assessments.is_empty();
+        st.latest_report = Some(report.clone());
+        st.assessments.clear();
+        st.comparisons.clear();
+        had_assessments
+    };
+    window.set_updates(ModelRc::default());
+    window.set_update_review(UpdateReview::default());
+    window.set_available_updates_count(0);
+    window.set_update_check_summary("".into());
+    if had_assessments {
+        window.set_intelligence_rows(ModelRc::default());
+        window.set_intelligence_status_text("Hardware was rescanned. Query Intelligence again for the current scan.".into());
+    }
     reapply_filter(window, state);
 }
 
@@ -877,6 +1019,16 @@ fn reapply_filter(window: &DriverAtlasWindow, state: &Arc<Mutex<AppState>>) {
     let filter_key = st.active_filter.as_str();
     let demo = st.demo_mode;
     let channel = st.channel;
+    let to_row = |device: &DeviceRecord| {
+        device_to_row(
+            device,
+            st.comparisons.get(&device.instance_id),
+            st.assessments.get(&device.instance_id),
+            demo,
+            channel,
+        )
+    };
+    let overview = report.devices.iter().take(12).map(to_row).collect::<Vec<_>>();
 
     let rows: Vec<DeviceRow> = report
         .devices
@@ -914,22 +1066,15 @@ fn reapply_filter(window: &DriverAtlasWindow, state: &Arc<Mutex<AppState>>) {
                     .iter()
                     .any(|h| h.to_ascii_lowercase().contains(&q))
         })
-        .map(|d| {
-            device_to_row(
-                d,
-                st.comparisons.get(&d.instance_id),
-                st.assessments.get(&d.instance_id),
-                demo,
-                channel,
-            )
-        })
+        .map(to_row)
         .collect();
 
+    window.set_overview_devices(ModelRc::from(Rc::new(VecModel::from(overview))));
     window.set_filtered_count(rows.len() as i32);
-    if let Some(first) = rows.first() {
-        window.set_current_device(first.clone());
-        window.set_selected_device_index(0);
-    }
+    let selection = window.get_current_device().instance_id;
+    let selected_index = rows.iter().position(|row| row.instance_id == selection).unwrap_or(0);
+    window.set_selected_device_index(selected_index as i32);
+    window.set_current_device(rows.get(selected_index).cloned().unwrap_or_default());
     st.filtered_rows = rows.clone();
     let model = ModelRc::from(Rc::new(VecModel::from(rows)));
     window.set_devices(model);
@@ -944,7 +1089,9 @@ fn device_to_row(
 ) -> DeviceRow {
     let missing = dev.driver_version.is_none() && dev.inf_path.is_none();
 
-    let (mut status_label, mut status_level) = if dev.has_problem || missing {
+    let (mut status_label, mut status_level) = if dev.problem_code == Some(22) {
+        ("Disabled".to_string(), 2)
+    } else if dev.has_problem || missing {
         if dev.problem_code == Some(28) || missing {
             ("Missing driver".to_string(), 2)
         } else {
@@ -964,26 +1111,24 @@ fn device_to_row(
     let mut reputation_label = "—".to_string();
     let mut demo_notes = String::new();
     let mut comparison_reason = String::new();
-    let mut download_url = String::new();
-    let mut provider_slug = String::new();
+    let mut reviewable = false;
     let mut provider_label = String::new();
 
     if let Some(cmp) = comparison {
         comparison_reason = cmp.reason.clone();
-        status_label = cmp.state.label().to_string();
-        status_level = state_to_level(cmp.state);
+        if dev.problem_code != Some(22) {
+            status_label = cmp.state.label().to_string();
+            status_level = state_to_level(cmp.state);
+        }
         if let Some(rec) = &cmp.recommended_candidate {
             recommended_version = rec.version_raw.clone();
-            provider_slug = rec.provider.slug().to_string();
             provider_label = rec.provider.label().to_string();
-            if let Some(url) = &rec.download_url {
-                download_url = url.clone();
-            }
         }
+        reviewable = cmp.update_candidate().is_some();
         if let Some(latest) = &cmp.latest_candidate {
             latest_version = latest.version_raw.clone();
         }
-    } else if let Some(a) = assessment {
+    } else if let Some(a) = assessment.filter(|_| !dev.has_problem && !missing) {
         reputation_label = match a.global.score {
             Some(s) => format!("{s}/100 ({})", a.global.confidence.label()),
             None => format!("Insufficient data ({})", a.global.confidence.label()),
@@ -1068,12 +1213,21 @@ fn device_to_row(
         hardware_ids: dev.hardware_ids.join("\n").into(),
         compatible_ids: dev.compatible_ids.join("\n").into(),
         pci_summary: pci_summary.into(),
-        problem_detail: dev.problem_description.as_deref().unwrap_or("").into(),
+        problem_detail: dev.problem_description.as_deref().unwrap_or(if missing { "No installed driver was detected." } else { "" }).into(),
+        problem_action: match dev.problem_code {
+            Some(22) => "If you need this device, enable it in Windows Device Manager. A driver update won’t enable it.",
+            Some(14) => "Restart Windows to finish setting up this device, then rescan.",
+            Some(28) => "Check for an update that supplies a compatible driver for this device.",
+            Some(10 | 31 | 37 | 39) => "Open the device’s properties in Windows Device Manager. A compatible driver update or reinstall may help.",
+            _ if missing => "Check for an update that supplies a compatible driver for this device.",
+            _ if dev.has_problem => "Open the device’s properties in Windows Device Manager for more details before changing its driver.",
+            _ => "",
+        }.into(),
+        needs_driver: dev.problem_code != Some(22) && (dev.problem_code == Some(28) || missing),
         compat_warning: compat_warning.into(),
         demo_notes: demo_notes.into(),
         comparison_reason: comparison_reason.into(),
-        download_url: download_url.into(),
-        provider_slug: provider_slug.into(),
+        reviewable,
         provider_label: provider_label.into(),
     }
 }
@@ -1102,5 +1256,60 @@ fn update_ram_indicator(window: &DriverAtlasWindow) {
     if let Some(bytes) = current_process_working_set_bytes() {
         let mb = bytes as f64 / (1024.0 * 1024.0);
         window.set_process_ram_text(format!("{mb:.1} MB").into());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn download_row_reports_signature_and_checksum_separately() {
+        for (signature_status, sha256_verified, expected_label, expected_level, expected_hash) in [
+            (
+                SignatureStatus::VerifiedVendor,
+                None,
+                "Signature verified",
+                0,
+                "No expected hash available",
+            ),
+            (
+                SignatureStatus::Invalid,
+                Some(true),
+                "Signature check failed",
+                2,
+                "Matched expected hash",
+            ),
+            (
+                SignatureStatus::Unsigned,
+                None,
+                "Unsigned",
+                1,
+                "No expected hash available",
+            ),
+            (
+                SignatureStatus::Unknown,
+                None,
+                "Signature unverified",
+                1,
+                "No expected hash available",
+            ),
+        ] {
+            let mut row = DownloadRow::default();
+            apply_download_result(
+                &mut row,
+                DownloadResult {
+                    file_path: "driver.exe".into(),
+                    bytes_written: 100,
+                    sha256_hex: "test-digest".into(),
+                    sha256_verified,
+                    signature_status,
+                },
+            );
+
+            assert_eq!(row.status_label.as_str(), expected_label);
+            assert_eq!(row.status_level, expected_level);
+            assert_eq!(row.sha256_status.as_str(), expected_hash);
+        }
     }
 }

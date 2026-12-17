@@ -1,6 +1,7 @@
 use crate::store::ServerStore;
-use axum::extract::State;
+use axum::extract::{Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -10,7 +11,9 @@ use driveratlas_reputation::{
     extract_signals_from_text, sanitize_untrusted_text,
 };
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
+use subtle::ConstantTimeEq;
 
 pub type SharedStore = Arc<Mutex<ServerStore>>;
 
@@ -45,13 +48,49 @@ pub struct IngestTextResponse {
     pub ingested: usize,
 }
 
-pub fn build_router(store: SharedStore) -> Router {
+pub fn build_router(store: SharedStore, write_token: Option<&str>) -> Router {
+    let token_hash = write_token.map(|token| <[u8; 32]>::from(Sha256::digest(token)));
+    let write_routes = Router::new()
+        .route("/v1/reports", post(submit_report_handler))
+        .route("/v1/ingest/text", post(ingest_text_handler))
+        .route_layer(middleware::from_fn_with_state(
+            token_hash,
+            require_write_token,
+        ));
+
     Router::new()
         .route("/health", get(health_handler))
         .route("/v1/reputation/query", post(query_reputation_handler))
-        .route("/v1/reports", post(submit_report_handler))
-        .route("/v1/ingest/text", post(ingest_text_handler))
+        .merge(write_routes)
         .with_state(store)
+}
+
+async fn require_write_token(
+    State(token_hash): State<Option<[u8; 32]>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let Some(expected) = token_hash else {
+        return (StatusCode::SERVICE_UNAVAILABLE, "report writes are disabled").into_response();
+    };
+
+    let authorization = request.headers().get(header::AUTHORIZATION);
+    if let Some((_, token)) = authorization
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split_once(' '))
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("Bearer"))
+    {
+        let supplied: [u8; 32] = Sha256::digest(token.trim_start_matches(' ')).into();
+        if bool::from(expected.ct_eq(&supplied)) {
+            return next.run(request).await;
+        }
+    }
+
+    (
+        StatusCode::UNAUTHORIZED,
+        [(header::WWW_AUTHENTICATE, "Bearer")],
+    )
+        .into_response()
 }
 
 async fn health_handler(State(store): State<SharedStore>) -> Result<Json<HealthResponse>, StatusCode> {
@@ -183,10 +222,83 @@ mod tests {
     use driveratlas_reputation::{IssueCategory, IssueSeverity};
     use tower::ServiceExt;
 
+    const WRITE_TOKEN: &str = "curator-test-token-not-used-in-production";
+
+    #[tokio::test]
+    async fn reports_without_ids_do_not_overwrite_each_other() {
+        let store = Arc::new(Mutex::new(ServerStore::open_in_memory().unwrap()));
+        let app = build_router(Arc::clone(&store), Some(WRITE_TOKEN));
+        let mut ids = Vec::new();
+        // Two distinct reports for one version, plus an exact resubmission of the first.
+        for summary in ["Black screen after resume", "Fan curve ignored at idle", "Black screen after resume"] {
+            let body = serde_json::json!({
+                "id": "", "driver_version": "566.36", "provider": "Nvidia",
+                "hardware_vendor_id": null, "hardware_device_id": null, "subsys_id": null,
+                "hardware_model": null, "os_build": null, "multi_monitor": null,
+                "source_kind": "ForumReport", "source_url": "https://forums.example/thread",
+                "report_age_days": 1, "category": "BlackScreen", "severity": "High",
+                "is_positive_outcome": false, "reproduced": false, "resolved": false,
+                "corroboration_count": 1, "summary": summary, "workaround": null,
+                "cvss_score": null, "cisa_kev": false
+            });
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::post("/v1/reports")
+                        .header("content-type", "application/json")
+                        .header(header::AUTHORIZATION, format!("Bearer {WRITE_TOKEN}"))
+                        .body(Body::from(serde_json::to_vec(&body).unwrap()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::CREATED);
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            ids.push(json["id"].as_str().unwrap().to_string());
+        }
+        assert_ne!(ids[0], ids[1]);
+        assert_eq!(ids[0], ids[2], "identical evidence resubmits idempotently");
+        assert_eq!(store.lock().unwrap().count_reports().unwrap(), 2);
+    }
+
+    #[tokio::test]
+    async fn both_write_routes_require_curator_authentication() {
+        let store = Arc::new(Mutex::new(ServerStore::open_in_memory().unwrap()));
+        for (configured, supplied, expected_status) in [
+            (None, Some(WRITE_TOKEN), StatusCode::SERVICE_UNAVAILABLE),
+            (Some(WRITE_TOKEN), None, StatusCode::UNAUTHORIZED),
+            (Some(WRITE_TOKEN), Some("wrong-token"), StatusCode::UNAUTHORIZED),
+        ] {
+            let app = build_router(Arc::clone(&store), configured);
+            for route in ["/v1/reports", "/v1/ingest/text"] {
+                let mut request = Request::post(route).header("content-type", "application/json");
+                if let Some(token) = supplied {
+                    request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+                }
+                let response = app
+                    .clone()
+                    .oneshot(request.body(Body::empty()).unwrap())
+                    .await
+                    .unwrap();
+                assert_eq!(response.status(), expected_status, "{route}");
+                if expected_status == StatusCode::UNAUTHORIZED {
+                    assert_eq!(response.headers()[header::WWW_AUTHENTICATE], "Bearer");
+                }
+            }
+            let health = app
+                .oneshot(Request::get("/health").body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(health.status(), StatusCode::OK);
+        }
+        assert_eq!(store.lock().unwrap().count_reports().unwrap(), 0);
+    }
+
     #[tokio::test]
     async fn server_health_ingest_submit_and_query_workflow() {
         let store = Arc::new(Mutex::new(ServerStore::open_in_memory().unwrap()));
-        let app = build_router(store);
+        let app = build_router(store, Some(WRITE_TOKEN));
 
         // 1. Health check
         let resp = app
@@ -224,6 +336,7 @@ mod tests {
             };
             let req = Request::post("/v1/reports")
                 .header("content-type", "application/json")
+                .header(header::AUTHORIZATION, format!("Bearer {WRITE_TOKEN}"))
                 .body(Body::from(serde_json::to_vec(&report).unwrap()))
                 .unwrap();
             let r = app.clone().oneshot(req).await.unwrap();
@@ -243,6 +356,7 @@ mod tests {
             .oneshot(
                 Request::post("/v1/ingest/text")
                     .header("content-type", "application/json")
+                    .header(header::AUTHORIZATION, format!("Bearer {WRITE_TOKEN}"))
                     .body(Body::from(serde_json::to_vec(&ingest_body).unwrap()))
                     .unwrap(),
             )

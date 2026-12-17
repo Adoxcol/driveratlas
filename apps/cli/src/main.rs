@@ -307,7 +307,7 @@ fn main() {
             let discovery = registry.check_scan(&report, rec_channel, device.as_deref());
 
             if json {
-                match serde_json::to_string_pretty(&discovery.comparisons) {
+                match serde_json::to_string_pretty(&discovery) {
                     Ok(out) => println!("{out}"),
                     Err(e) => {
                         eprintln!("JSON serialization error: {e}");
@@ -480,13 +480,6 @@ fn main() {
                 let version_key = ver
                     .vendor_display(vid.as_deref())
                     .unwrap_or_else(|| ver.to_string());
-                let cache_key = format!(
-                    "{}:{}:{}",
-                    provider.slug(),
-                    version_key,
-                    rec_channel.label()
-                );
-
                 let payload = IntelligenceQueryPayload {
                     provider,
                     driver_version: version_key,
@@ -500,6 +493,7 @@ fn main() {
                         multi_monitor: Some(multi_monitor),
                     },
                 };
+                let cache_key = client.reputation_cache_key(&payload);
 
                 match client.query_reputation(&payload) {
                     Ok(assessment) => {
