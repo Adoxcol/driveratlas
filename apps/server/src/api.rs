@@ -126,11 +126,7 @@ async fn submit_report_handler(
         .map(|m| sanitize_untrusted_text(m, 96))
         .filter(|m| !m.is_empty());
     if report.id.trim().is_empty() {
-        report.id = format!(
-            "rpt-{}-{}",
-            report.provider.slug(),
-            report.driver_version.trim()
-        );
+        report.id = report.content_id("rpt");
     }
 
     store

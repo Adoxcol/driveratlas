@@ -122,6 +122,39 @@ pub struct EvidenceReport {
     pub cisa_kev: bool,
 }
 
+impl EvidenceReport {
+    /// Derives a stable ID from the report's identifying content.
+    ///
+    /// Re-submitting the same evidence yields the same ID (an idempotent upsert),
+    /// while different driver versions, sources, summaries or hardware never collide.
+    pub fn content_id(&self, prefix: &str) -> String {
+        use sha2::{Digest, Sha256};
+
+        let mut hasher = Sha256::new();
+        let version = self.driver_version.trim().to_ascii_lowercase();
+        let fields = [
+            Some(self.provider.slug()),
+            Some(version.as_str()),
+            Some(self.source_url.trim()),
+            Some(self.summary.as_str()),
+            self.hardware_vendor_id.as_deref(),
+            self.hardware_device_id.as_deref(),
+            self.subsys_id.as_deref(),
+            self.hardware_model.as_deref(),
+            self.os_build.as_deref(),
+        ];
+        for field in fields {
+            // Length-prefix each field so adjacent values cannot shift into one another.
+            let bytes = field.unwrap_or_default().as_bytes();
+            hasher.update((bytes.len() as u64).to_le_bytes());
+            hasher.update(bytes);
+        }
+        let digest = hasher.finalize();
+        let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
+        format!("{prefix}-{}-{hex}", self.provider.slug())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum EvidenceConfidence {
     None,

@@ -53,7 +53,7 @@ pub fn extract_signals_from_text(
     let mut in_fixed_section = false;
     let mut reports = Vec::new();
 
-    for (idx, raw_line) in raw_text.lines().enumerate() {
+    for raw_line in raw_text.lines() {
         let clean = sanitize_untrusted_text(raw_line, 280);
         if clean.len() < 10 {
             continue;
@@ -107,8 +107,8 @@ pub fn extract_signals_from_text(
             default_sev
         };
 
-        reports.push(EvidenceReport {
-            id: format!("ext-{}-{idx}", provider.slug()),
+        let mut report = EvidenceReport {
+            id: String::new(),
             driver_version: driver_version.trim().to_string(),
             provider,
             hardware_vendor_id: None,
@@ -133,7 +133,9 @@ pub fn extract_signals_from_text(
             workaround: None,
             cvss_score,
             cisa_kev: lower.contains("cisa kev") || lower.contains("actively exploited"),
-        });
+        };
+        report.id = report.content_id("ext");
+        reports.push(report);
     }
 
     reports
@@ -209,6 +211,21 @@ fn extract_cvss(lower: &str) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn report_ids_are_unique_across_versions_and_stable_on_reingest() {
+        let notes = "Known issues:\nDisplay flickering on multi-monitor setups.\nGame crash when launching titles.";
+        let url = "https://www.nvidia.com/release-notes";
+        let a = extract_signals_from_text(notes, ProviderId::Nvidia, "566.36", SourceKind::OfficialErrata, url);
+        let b = extract_signals_from_text(notes, ProviderId::Nvidia, "572.16", SourceKind::OfficialErrata, url);
+        assert_eq!(a.len(), 2);
+        assert_ne!(a[0].id, a[1].id, "lines in one ingest must not share an ID");
+        assert!(a.iter().all(|r| b.iter().all(|o| o.id != r.id)), "versions must not collide");
+
+        let again = extract_signals_from_text(notes, ProviderId::Nvidia, "566.36", SourceKind::OfficialErrata, url);
+        let ids = |v: &[EvidenceReport]| v.iter().map(|r| r.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&a), ids(&again), "re-ingesting the same text must be idempotent");
+    }
 
     #[test]
     fn sanitizes_html_and_control_chars() {

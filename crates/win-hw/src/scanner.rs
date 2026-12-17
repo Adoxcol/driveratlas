@@ -73,7 +73,7 @@ impl HardwareScanner for WindowsHardwareScanner {
 
         for instance_id in instance_ids {
             let Some(record) =
-                inspect_device(&instance_id, system_info.is_oem_system, options, &mut sig_cache)
+                inspect_device(&instance_id, options, &mut sig_cache)
             else {
                 continue;
             };
@@ -161,7 +161,6 @@ fn enumerate_present_device_ids() -> Result<Vec<String>, ScanError> {
 
 fn inspect_device(
     instance_id: &str,
-    is_oem_system: bool,
     options: ScanOptions,
     sig_cache: &mut HashMap<String, SignatureStatus>,
 ) -> Option<DeviceRecord> {
@@ -219,7 +218,6 @@ fn inspect_device(
         inf_path.as_deref(),
         driver_provider.as_deref(),
         &extended_infs,
-        is_oem_system,
     );
 
     let signature_status = if options.verify_signatures {
@@ -261,7 +259,6 @@ fn classify_package_type(
     inf_path: Option<&str>,
     provider: Option<&str>,
     extended_infs: &[String],
-    is_oem_system: bool,
 ) -> DriverPackageType {
     let Some(inf) = inf_path.map(str::trim).filter(|s| !s.is_empty()) else {
         return DriverPackageType::Unknown;
@@ -278,7 +275,8 @@ fn classify_package_type(
         let oem_provider = ["dell", "lenovo", "hp", "hewlett", "asus", "acer", "msi", "gigabyte"]
             .iter()
             .any(|o| prov_lower.contains(o));
-        if !extended_infs.is_empty() || (is_oem_system && oem_provider) || oem_provider {
+        // An OEM-branded provider or attached extension INFs marks an OEM-customized package.
+        if !extended_infs.is_empty() || oem_provider {
             return DriverPackageType::OemDch;
         }
         return DriverPackageType::GenericDch;
@@ -620,6 +618,23 @@ pub fn describe_cm_problem(code: u32) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn classifies_driver_package_types() {
+        let none: &[String] = &[];
+        let ext = vec!["oem99.inf".to_string()];
+        let cases = [
+            (Some("display.inf"), Some("Microsoft"), none, DriverPackageType::Inbox),
+            (Some("oem12.inf"), Some("Dell Inc."), none, DriverPackageType::OemDch),
+            (Some("oem12.inf"), Some("NVIDIA"), ext.as_slice(), DriverPackageType::OemDch),
+            (Some("oem12.inf"), Some("NVIDIA"), none, DriverPackageType::GenericDch),
+            (Some("vendor.inf"), Some("Realtek"), none, DriverPackageType::Legacy),
+            (None, Some("NVIDIA"), none, DriverPackageType::Unknown),
+        ];
+        for (inf, provider, extended, expected) in cases {
+            assert_eq!(classify_package_type(inf, provider, extended), expected, "{inf:?} {provider:?}");
+        }
+    }
 
     #[test]
     fn live_scan_completes_under_three_seconds() {
