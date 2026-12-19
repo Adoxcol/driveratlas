@@ -1,7 +1,8 @@
 use driveratlas_core::ProviderId;
-use driveratlas_reputation::EvidenceReport;
+use driveratlas_reputation::{EvidenceReport, FeedbackSubmission};
 use driveratlas_reputation::dedup::normalize_fingerprint;
 use rusqlite::{Connection, TransactionBehavior, params};
+use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -49,6 +50,11 @@ impl ServerStore {
             );
             CREATE INDEX IF NOT EXISTS idx_reports_lookup
                 ON reports(provider, driver_version);
+            CREATE TABLE IF NOT EXISTS feedback_inbox (
+                id TEXT PRIMARY KEY,
+                payload_json TEXT NOT NULL,
+                updated_at_epoch INTEGER NOT NULL
+            );
             ",
         )?;
         let version: u32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -123,6 +129,36 @@ impl ServerStore {
             .query_row("SELECT COUNT(*) FROM reports WHERE authenticated = 1", [], |r| r.get(0))
             .map_err(|e| e.to_string())?;
         Ok(count.max(0) as usize)
+    }
+
+    pub fn save_feedback(&self, submission: &FeedbackSubmission) -> Result<bool, String> {
+        let key = serde_json::to_vec(&(
+            submission.contributor_id.to_ascii_lowercase(), submission.provider.slug(),
+            &submission.driver_version, submission.vendor_id.to_ascii_uppercase(),
+            submission.device_id.to_ascii_uppercase(),
+            submission.subsys_id.as_deref().map(str::to_ascii_uppercase),
+            submission.hardware_revision.as_deref().map(str::to_ascii_uppercase),
+        )).map_err(|error| error.to_string())?;
+        let id = format!("{:x}", Sha256::digest(key));
+        let json = serde_json::to_string(submission).map_err(|error| error.to_string())?;
+        let rows = self.conn.execute(
+            "INSERT INTO feedback_inbox (id, payload_json, updated_at_epoch)
+             SELECT ?1, ?2, unixepoch() WHERE (SELECT COUNT(*) FROM feedback_inbox) < 10000
+                 OR EXISTS (SELECT 1 FROM feedback_inbox WHERE id = ?1)
+             ON CONFLICT(id) DO UPDATE SET payload_json=excluded.payload_json, updated_at_epoch=excluded.updated_at_epoch",
+            params![id, json],
+        ).map_err(|error| error.to_string())?;
+        Ok(rows > 0)
+    }
+
+    pub fn feedback_inbox(&self) -> Result<Vec<FeedbackSubmission>, String> {
+        let mut query = self.conn.prepare("SELECT payload_json FROM feedback_inbox ORDER BY updated_at_epoch DESC LIMIT 10000")
+            .map_err(|error| error.to_string())?;
+        let rows = query.query_map([], |row| row.get::<_, String>(0)).map_err(|error| error.to_string())?;
+        rows.map(|row| {
+            let json = row.map_err(|error| error.to_string())?;
+            serde_json::from_str(&json).map_err(|error| error.to_string())
+        }).collect()
     }
 }
 

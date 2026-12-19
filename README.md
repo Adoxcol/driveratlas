@@ -79,6 +79,12 @@ python data/intelligence/review.py export --output data/intelligence/work/approv
 ./data/intelligence/import-advisories.ps1 -Manifest data/intelligence/work/approved.json
 ```
 
+### Voluntary driver feedback
+
+After a fresh scan and Intelligence query, choose **Give feedback** on a driver, select an outcome, inspect the exact payload and destination, and press **Send feedback**. The request includes an endpoint-specific random contributor ID, component hardware identifiers, the recorded driver version, Windows build, and the chosen outcome. Rollback feedback needs a saved scan showing the newer driver. Device instance IDs, serial numbers, and logs are excluded from the payload.
+
+An operator can accept feedback by starting the server with `--enable-feedback` and exposing `POST /v1/feedback`. It is disabled by default. Feedback is stored in a separate, limited inbox and repeat submissions for the same contributor, hardware, and driver update the existing entry. Authorized curators can retrieve it through `GET /v1/feedback/inbox` using the report-write bearer token. Self-reported outcomes require verification before they can inform reputation scores.
+
 `driveratlas check --json` returns an object with `comparisons` and `warnings`. A device reports `CheckIncomplete` when an update source fails or is skipped and the available results cannot establish that the driver is up to date. An explicit `--offline` check uses only the local Windows Update Agent cache.
 
 Offline reputation uses only assessments saved for the same server and complete request, including the hardware profile. Older cache entries without this information are ignored.

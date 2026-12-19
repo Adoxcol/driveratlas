@@ -1,7 +1,7 @@
 use crate::ProviderError;
 use crate::allowlist::AllowlistError;
 use driveratlas_core::{ProviderId, RecommendationChannel};
-use driveratlas_reputation::{EvidenceReport, HardwareProfile, ReputationAssessment};
+use driveratlas_reputation::{EvidenceReport, FeedbackOutcome, FeedbackSubmission, HardwareProfile, ReputationAssessment};
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -94,6 +94,40 @@ impl IntelligenceClient {
             .json::<serde_json::Value>()?;
         Ok(val)
     }
+
+    pub fn submit_feedback(&self, submission: &FeedbackSubmission) -> Result<(), ProviderError> {
+        self.client.post(self.base_url.join("/v1/feedback").expect("valid server URL"))
+            .json(submission).send()?.error_for_status()?;
+        Ok(())
+    }
+}
+
+pub fn feedback_for_device(
+    device: &driveratlas_core::DeviceRecord,
+    os_build: &str,
+    contributor_id: String,
+    outcome: FeedbackOutcome,
+    previous: Option<driveratlas_core::DriverVersion>,
+) -> Option<FeedbackSubmission> {
+    let hwid = device.primary_parsed_hwid.as_ref()?;
+    let current = device.driver_version?;
+    let installed = if outcome == FeedbackOutcome::RolledBack { previous.filter(|version| *version > current)? } else { current };
+    let display_version = |version: driveratlas_core::DriverVersion| {
+        version.vendor_display(hwid.vendor_id.as_deref()).unwrap_or_else(|| version.to_string())
+    };
+    let submission = FeedbackSubmission {
+        contributor_id,
+        provider: infer_device_provider_id(device.driver_provider.as_deref(), hwid.vendor_id.as_deref()),
+        driver_version: display_version(installed),
+        vendor_id: hwid.vendor_id.clone()?,
+        device_id: hwid.device_id.clone()?,
+        subsys_id: hwid.subsys_id.clone(),
+        hardware_revision: hwid.rev.clone(),
+        os_build: os_build.to_owned(),
+        outcome,
+        rollback_to: (outcome == FeedbackOutcome::RolledBack).then(|| display_version(current)),
+    };
+    submission.valid().then_some(submission)
 }
 
 pub fn validate_server_base_url(raw: &str) -> Result<Url, ProviderError> {

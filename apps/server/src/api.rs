@@ -1,5 +1,5 @@
 use crate::store::ServerStore;
-use axum::extract::{Request, State};
+use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -7,7 +7,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use driveratlas_core::{ProviderId, RecommendationChannel};
 use driveratlas_reputation::{
-    EvidenceReport, HardwareProfile, ReputationAssessment, SourceKind, assess_driver,
+    EvidenceReport, FeedbackSubmission, HardwareProfile, ReputationAssessment, SourceKind, assess_driver,
     extract_signals_from_text, sanitize_untrusted_text,
 };
 use serde::{Deserialize, Serialize};
@@ -48,21 +48,42 @@ pub struct IngestTextResponse {
     pub ingested: usize,
 }
 
-pub fn build_router(store: SharedStore, write_token: Option<&str>) -> Router {
+pub fn build_router(store: SharedStore, write_token: Option<&str>, enable_feedback: bool) -> Router {
     let token_hash = write_token.map(|token| <[u8; 32]>::from(Sha256::digest(token)));
     let write_routes = Router::new()
         .route("/v1/reports", post(submit_report_handler))
         .route("/v1/ingest/text", post(ingest_text_handler))
+        .route("/v1/feedback/inbox", get(feedback_inbox_handler))
         .route_layer(middleware::from_fn_with_state(
             token_hash,
             require_write_token,
         ));
 
-    Router::new()
+    let router = Router::new()
         .route("/health", get(health_handler))
         .route("/v1/reputation/query", post(query_reputation_handler))
-        .merge(write_routes)
-        .with_state(store)
+        .merge(write_routes);
+    let router = if enable_feedback {
+        router.route("/v1/feedback", post(submit_feedback_handler).layer(DefaultBodyLimit::max(4096)))
+    } else { router };
+    router.with_state(store)
+}
+
+async fn submit_feedback_handler(
+    State(store): State<SharedStore>, Json(submission): Json<FeedbackSubmission>,
+) -> Result<StatusCode, StatusCode> {
+    if !submission.valid() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let accepted = store.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .save_feedback(&submission).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if accepted { Ok(StatusCode::ACCEPTED) } else { Err(StatusCode::SERVICE_UNAVAILABLE) }
+}
+
+async fn feedback_inbox_handler(State(store): State<SharedStore>) -> Result<Json<Vec<FeedbackSubmission>>, StatusCode> {
+    let inbox = store.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .feedback_inbox().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(inbox))
 }
 
 async fn require_write_token(
@@ -241,9 +262,41 @@ mod tests {
     const WRITE_TOKEN: &str = "curator-test-token-not-used-in-production";
 
     #[tokio::test]
+    async fn feedback_is_opt_in_bounded_and_deduplicated_outside_scores() {
+        let store = Arc::new(Mutex::new(ServerStore::open_in_memory().unwrap()));
+        let body = serde_json::json!({
+            "contributor_id": "0123456789abcdef0123456789abcdef", "provider": "Realtek",
+            "driver_version": "10.56.20.1104", "vendor_id": "0BDA", "device_id": "8153",
+            "hardware_revision": "3111", "os_build": "19045", "outcome": "WorkingNormally"
+        });
+        let request = |data: &serde_json::Value| Request::post("/v1/feedback")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(serde_json::to_vec(data).unwrap())).unwrap();
+        let disabled = build_router(Arc::clone(&store), Some(WRITE_TOKEN), false);
+        assert_eq!(disabled.oneshot(request(&body)).await.unwrap().status(), StatusCode::NOT_FOUND);
+        let app = build_router(Arc::clone(&store), Some(WRITE_TOKEN), true);
+        assert_eq!(app.clone().oneshot(request(&body)).await.unwrap().status(), StatusCode::ACCEPTED);
+        let mut repeated = body.clone();
+        repeated["outcome"] = serde_json::json!("HavingIssues");
+        assert_eq!(app.clone().oneshot(request(&repeated)).await.unwrap().status(), StatusCode::ACCEPTED);
+        let mut invalid = body.clone();
+        invalid["contributor_id"] = serde_json::json!("bad");
+        assert_eq!(app.clone().oneshot(request(&invalid)).await.unwrap().status(), StatusCode::BAD_REQUEST);
+        let response = app.clone().oneshot(Request::get("/v1/feedback/inbox").body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        let response = app.oneshot(Request::get("/v1/feedback/inbox")
+            .header(header::AUTHORIZATION, format!("Bearer {WRITE_TOKEN}")).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let inbox = store.lock().unwrap().feedback_inbox().unwrap();
+        assert_eq!(inbox.len(), 1);
+        assert_eq!(inbox[0].outcome, driveratlas_reputation::FeedbackOutcome::HavingIssues);
+        assert_eq!(store.lock().unwrap().count_reports().unwrap(), 0);
+    }
+
+    #[tokio::test]
     async fn reports_without_ids_do_not_overwrite_each_other() {
         let store = Arc::new(Mutex::new(ServerStore::open_in_memory().unwrap()));
-        let app = build_router(Arc::clone(&store), Some(WRITE_TOKEN));
+        let app = build_router(Arc::clone(&store), Some(WRITE_TOKEN), false);
         let mut ids = Vec::new();
         // Two distinct reports for one version, plus an exact resubmission of the first.
         for summary in ["Black screen after resume", "Fan curve ignored at idle", "Black screen after resume"] {
@@ -286,7 +339,7 @@ mod tests {
             (Some(WRITE_TOKEN), None, StatusCode::UNAUTHORIZED),
             (Some(WRITE_TOKEN), Some("wrong-token"), StatusCode::UNAUTHORIZED),
         ] {
-            let app = build_router(Arc::clone(&store), configured);
+            let app = build_router(Arc::clone(&store), configured, false);
             for route in ["/v1/reports", "/v1/ingest/text"] {
                 let mut request = Request::post(route).header("content-type", "application/json");
                 if let Some(token) = supplied {
@@ -314,7 +367,7 @@ mod tests {
     #[tokio::test]
     async fn server_health_ingest_submit_and_query_workflow() {
         let store = Arc::new(Mutex::new(ServerStore::open_in_memory().unwrap()));
-        let app = build_router(store, Some(WRITE_TOKEN));
+        let app = build_router(store, Some(WRITE_TOKEN), false);
 
         // 1. Health check
         let resp = app

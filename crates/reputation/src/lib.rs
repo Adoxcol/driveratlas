@@ -8,6 +8,6 @@ pub use extractor::{extract_signals_from_text, sanitize_untrusted_text};
 pub use models::{
     Applicability, DimensionScores, EvidenceConfidence, EvidenceLink, EvidenceReport, GlobalReputation,
     HardwareProfile, IssueCategory, IssueSeverity, PersonalCompatibility, ReputationAssessment,
-    SourceKind, WindowsFamily,
+    FeedbackOutcome, FeedbackSubmission, SourceKind, WindowsFamily,
 };
 pub use scorer::assess_driver;

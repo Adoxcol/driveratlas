@@ -199,6 +199,12 @@ export component DriverAtlasWindow inherits Window {
     in-out property <[IntelligenceEvidenceRow]> intelligence-other: [];
     private property <string> intelligence-evidence-title;
     private property <string> intelligence-score-details;
+    private property <string> feedback-device;
+    private property <string> feedback-title;
+    private property <string> feedback-outcome: "Working normally";
+    in-out property <string> feedback-preview;
+    in-out property <string> feedback-status;
+    in-out property <bool> feedback-sending;
     private property <bool> show-resolved-issues;
     private property <bool> show-other-configurations;
     private property <bool> show-score-details;
@@ -238,6 +244,8 @@ export component DriverAtlasWindow inherits Window {
     callback show-issues-requested();
     callback review-requested(string);
     callback query-intelligence-requested();
+    callback prepare-feedback(string, string);
+    callback submit-feedback();
     callback show-intelligence-evidence(string);
     callback open-intelligence-source(string);
     callback save-intelligence-settings(string, bool);
@@ -308,11 +316,14 @@ export component DriverAtlasWindow inherits Window {
         root.show-resolved-issues = false;
         root.show-other-configurations = false;
         root.show-score-details = false;
+        root.feedback-device = "";
+        root.feedback-preview = "";
+        root.feedback-status = "";
     }
 
     FocusScope {
         key-pressed(event) => {
-            if (event.text == Key.Escape && root.active-tab == 3 && root.intelligence-evidence-title != "") {
+            if (event.text == Key.Escape && root.active-tab == 3 && (root.intelligence-evidence-title != "" || root.feedback-device != "") && !root.feedback-sending) {
                 root.close-intelligence-evidence();
                 return accept;
             }
@@ -980,11 +991,11 @@ export component DriverAtlasWindow inherits Window {
                         body: root.intelligence-server-url == "" ? "Connect an optional server to see reputation and compatibility reports."
                             : root.querying-intelligence ? "Checking your installed drivers against the configured server." : "Query intelligence to look up your installed drivers.";
                     }
-                    if root.intelligence-rows.length > 0 && root.intelligence-evidence-title == "" : SurfaceCard {
+                    if root.intelligence-rows.length > 0 && root.intelligence-evidence-title == "" && root.feedback-device == "" : SurfaceCard {
                         vertical-stretch: 1;
                         ListView {
                             for row in root.intelligence-rows : Rectangle {
-                                height: row.evidence-count > 0 ? (Theme.large-text ? 159px : 140px) : (Theme.large-text ? 112px : 96px);
+                                height: row.evidence-count > 0 ? (Theme.large-text ? 159px : 140px) : (Theme.large-text ? 140px : 122px);
                                 VerticalLayout {
                                     padding: 15px;
                                     spacing: 6px;
@@ -999,9 +1010,10 @@ export component DriverAtlasWindow inherits Window {
                                     }
                                     if row.evidence-summary != "" : ColumnLabel { text: row.evidence-summary; }
                                     Text { text: row.global-score == "" ? "Stability score unavailable" : "Stability score " + row.global-score + " · " + row.confidence + " confidence"; font-size: Theme.font-caption; color: Theme.on-surface-variant; overflow: elide; }
-                                    if row.evidence-count > 0 : HorizontalLayout {
+                                    HorizontalLayout {
                                         alignment: start;
-                                        ActionButton {
+                                        spacing: 8px;
+                                        if row.evidence-count > 0 : ActionButton {
                                             label: "View evidence";
                                             clicked => {
                                                 root.close-intelligence-evidence();
@@ -1010,9 +1022,47 @@ export component DriverAtlasWindow inherits Window {
                                                 root.show-intelligence-evidence(row.instance-id);
                                             }
                                         }
+                                        ActionButton {
+                                            label: "Give feedback";
+                                            enabled: !root.feedback-sending;
+                                            clicked => {
+                                                root.feedback-device = row.instance-id;
+                                                root.feedback-title = row.device-name + " · " + row.driver-version;
+                                                root.feedback-outcome = "Working normally";
+                                                root.prepare-feedback(row.instance-id, root.feedback-outcome);
+                                            }
+                                        }
                                     }
                                 }
                                 Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.outline-variant; }
+                            }
+                        }
+                    }
+
+                    if root.feedback-device != "" : SurfaceCard {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            padding: 18px;
+                            spacing: 12px;
+                            alignment: start;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                ActionButton { label: "← Back"; enabled: !root.feedback-sending; clicked => { root.close-intelligence-evidence(); } }
+                                SectionTitle { text: root.feedback-title; horizontal-stretch: 1; overflow: elide; }
+                            }
+                            Text { text: "How is this driver working?"; color: Theme.on-surface; font-size: Theme.font-subtitle; }
+                            ComboBox {
+                                model: ["Working normally", "Having issues", "Rolled back", "Not tested yet"];
+                                current-value <=> root.feedback-outcome;
+                                enabled: !root.feedback-sending;
+                                selected(value) => { root.prepare-feedback(root.feedback-device, value); }
+                            }
+                            Text { text: "Review the information that will be sent. Your report is voluntary and will be reviewed before it can inform a score."; wrap: word-wrap; color: Theme.on-surface-variant; font-size: Theme.font-body; }
+                            if root.feedback-preview != "" : Text { text: root.feedback-preview; wrap: word-wrap; color: Theme.on-surface; font-size: Theme.font-caption; }
+                            if root.feedback-status != "" : Text { text: root.feedback-status; wrap: word-wrap; color: Theme.on-surface; font-size: Theme.font-body; }
+                            HorizontalLayout {
+                                alignment: start;
+                                ActionButton { label: root.feedback-sending ? "Sending…" : "Send feedback"; enabled: root.feedback-preview != "" && !root.feedback-sending; clicked => { root.submit-feedback(); } }
                             }
                         }
                     }

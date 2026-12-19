@@ -235,6 +235,30 @@ impl LocalStore {
         Ok(())
     }
 
+    pub fn feedback_contributor_id(&self, endpoint: &str) -> Result<String, StorageError> {
+        let key = format!("feedback_contributor:{endpoint}");
+        self.conn.execute(
+            "INSERT OR IGNORE INTO settings (key, value) VALUES (?1, lower(hex(randomblob(16))))",
+            params![key],
+        )?;
+        Ok(self.conn.query_row("SELECT value FROM settings WHERE key = ?1", params![key], |row| row.get(0))?)
+    }
+
+    pub fn previous_driver(&self, instance_id: &str, current: driveratlas_core::DriverVersion) -> Result<Option<driveratlas_core::DriverVersion>, StorageError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT devices.device_json FROM devices JOIN scans USING (scan_id)
+             WHERE instance_id = ?1 ORDER BY scans.rowid DESC LIMIT 30",
+        )?;
+        let rows = stmt.query_map(params![instance_id], |row| row.get::<_, String>(0))?;
+        for row in rows {
+            let device: DeviceRecord = serde_json::from_str(&row?)?;
+            if let Some(version) = device.driver_version.filter(|version| *version != current) {
+                return Ok(Some(version));
+            }
+        }
+        Ok(None)
+    }
+
     pub fn save_reputation_cache(&self, key: &str, json: &str) -> Result<(), StorageError> {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -263,6 +287,15 @@ impl LocalStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn feedback_contributor_is_random_and_scoped_to_endpoint() {
+        let store = LocalStore::open_in_memory().unwrap();
+        let first = store.feedback_contributor_id("https://one.example/").unwrap();
+        assert_eq!(first.len(), 32);
+        assert_eq!(first, store.feedback_contributor_id("https://one.example/").unwrap());
+        assert_ne!(first, store.feedback_contributor_id("https://two.example/").unwrap());
+    }
     use driveratlas_core::{
         DeviceClass, DriverPackageType, DriverVersion, ParsedHardwareId, SignatureStatus,
     };

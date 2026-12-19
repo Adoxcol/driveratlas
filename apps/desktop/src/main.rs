@@ -11,11 +11,11 @@ use driveratlas_providers::downloader::{
     DownloadRequest, DownloadResult, default_downloads_dir, download_and_verify,
 };
 use driveratlas_providers::intelligence_client::{
-    IntelligenceClient, IntelligenceQueryPayload, infer_device_provider_id,
+    IntelligenceClient, IntelligenceQueryPayload, feedback_for_device, infer_device_provider_id,
     validate_server_base_url,
 };
 use driveratlas_providers::registry::ProviderRegistry;
-use driveratlas_reputation::{Applicability, EvidenceLink, HardwareProfile, IssueCategory, ReputationAssessment};
+use driveratlas_reputation::{Applicability, EvidenceLink, FeedbackOutcome, FeedbackSubmission, HardwareProfile, IssueCategory, ReputationAssessment};
 use driveratlas_storage::{LocalStore, default_db_path};
 use driveratlas_win_hw::{
     HardwareScanner, ScanOptions, WindowsHardwareScanner, copy_text_to_clipboard,
@@ -269,6 +269,78 @@ fn main() -> Result<(), slint::PlatformError> {
                     win.set_status_banner_text("Could not open the evidence source.".into());
                 }
             }
+        });
+    }
+
+    let pending_feedback = Arc::new(Mutex::new(None::<(String, String, FeedbackSubmission)>));
+    {
+        let weak = window.as_weak();
+        let state_ref = Arc::clone(&state);
+        let pending = Arc::clone(&pending_feedback);
+        let db = db_path.clone();
+        window.on_prepare_feedback(move |instance, label| {
+            let Some(win) = weak.upgrade() else { return; };
+            win.set_feedback_preview("".into());
+            *pending.lock().unwrap() = None;
+            let state = state_ref.lock().unwrap();
+            let prepared = (|| {
+                let report = state.latest_report.as_ref()?;
+                let device = report.devices.iter().find(|device| device.instance_id == instance.as_str())?;
+                let store = LocalStore::open(&db).ok()?;
+                let endpoint = validate_server_base_url(&state.intelligence_url).ok()?;
+                let contributor = store.feedback_contributor_id(endpoint.as_str()).ok()?;
+                let outcome = match label.as_str() {
+                    "Working normally" => FeedbackOutcome::WorkingNormally,
+                    "Having issues" => FeedbackOutcome::HavingIssues,
+                    "Rolled back" => FeedbackOutcome::RolledBack,
+                    "Not tested yet" => FeedbackOutcome::NotTested,
+                    _ => return None,
+                };
+                let previous = if outcome == FeedbackOutcome::RolledBack {
+                    store.previous_driver(&device.instance_id, device.driver_version?).ok().flatten()
+                } else { None };
+                let submission = feedback_for_device(device, &report.system_info.build_number, contributor, outcome, previous)?;
+                Some((report.scan_id.clone(), state.intelligence_url.clone(), submission))
+            })();
+            if let Some((scan, url, submission)) = prepared {
+                let preview = serde_json::to_string_pretty(&submission).unwrap_or_default();
+                win.set_feedback_preview(format!("Destination: {url}\n{preview}").into());
+                win.set_feedback_status("".into());
+                *pending.lock().unwrap() = Some((scan, url, submission));
+            } else {
+                win.set_feedback_status("Unable to prepare verified hardware details. Rollback feedback requires a saved scan of the newer driver.".into());
+            }
+        });
+    }
+    {
+        let weak = window.as_weak();
+        let state_ref = Arc::clone(&state);
+        window.on_submit_feedback(move || {
+            let Some(win) = weak.upgrade() else { return; };
+            if win.get_feedback_sending() || win.get_scanning() { return; }
+            let Some((scan, url, submission)) = pending_feedback.lock().unwrap().take() else { return; };
+            let state = state_ref.lock().unwrap();
+            if state.latest_report.as_ref().map(|report| &report.scan_id) != Some(&scan) || state.intelligence_url != url {
+                win.set_feedback_preview("".into());
+                win.set_feedback_status("Hardware or server changed. Prepare feedback again.".into());
+                return;
+            }
+            drop(state);
+            win.set_feedback_sending(true);
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let result = IntelligenceClient::new(&url).and_then(|client| client.submit_feedback(&submission));
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = weak.upgrade() {
+                        win.set_feedback_sending(false);
+                        win.set_feedback_preview("".into());
+                        win.set_feedback_status(match result {
+                            Ok(()) => "Feedback received for review. Thank you.".into(),
+                            Err(_) => "Feedback was not accepted by this server. Select an outcome to prepare it again.".into(),
+                        });
+                    }
+                });
+            });
         });
     }
 

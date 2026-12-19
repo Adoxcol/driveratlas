@@ -310,3 +310,51 @@ pub struct ReputationAssessment {
     #[serde(default)]
     pub evidence_total: usize,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FeedbackOutcome {
+    WorkingNormally,
+    HavingIssues,
+    RolledBack,
+    NotTested,
+}
+
+/// User-submitted outcomes are unverified and remain outside reputation scoring.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FeedbackSubmission {
+    pub contributor_id: String,
+    pub provider: ProviderId,
+    pub driver_version: String,
+    pub vendor_id: String,
+    pub device_id: String,
+    pub subsys_id: Option<String>,
+    pub hardware_revision: Option<String>,
+    pub os_build: String,
+    pub outcome: FeedbackOutcome,
+    pub rollback_to: Option<String>,
+}
+
+impl FeedbackSubmission {
+    pub fn valid(&self) -> bool {
+        fn hex(value: &str, length: usize) -> bool {
+            value.len() == length && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+        }
+        fn version(value: &str) -> bool {
+            matches!(value.split('.').count(), 2 | 4)
+                && value.len() <= 24 && value.split('.').all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+        }
+        hex(&self.contributor_id, 32)
+            && version(&self.driver_version)
+            && hex(&self.vendor_id, 4)
+            && hex(&self.device_id, 4)
+            && self.subsys_id.as_deref().is_none_or(|value| hex(value, 8))
+            && self.hardware_revision.as_deref().is_none_or(|value| hex(value, 2) || hex(value, 4))
+            && self.os_build.parse::<u32>().is_ok()
+            && match (&self.outcome, &self.rollback_to) {
+                (FeedbackOutcome::RolledBack, Some(target)) => version(target) && target != &self.driver_version,
+                (FeedbackOutcome::RolledBack, None) | (_, Some(_)) => false,
+                _ => true,
+            }
+    }
+}

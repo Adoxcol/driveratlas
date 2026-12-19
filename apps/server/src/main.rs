@@ -18,6 +18,9 @@ struct ServerArgs {
     /// SQLite database path
     #[arg(long, default_value = "driveratlas-server.db")]
     db: PathBuf,
+    /// Accept opt-in, unverified user outcomes into the private feedback inbox.
+    #[arg(long)]
+    enable_feedback: bool,
 }
 
 #[tokio::main]
@@ -48,7 +51,7 @@ async fn main() {
     };
     let store = ServerStore::open(&args.db).expect("failed to open server SQLite store");
     let shared = Arc::new(Mutex::new(store));
-    let app = build_router(shared, write_token.as_deref());
+    let app = build_router(shared, write_token.as_deref(), args.enable_feedback);
     drop(write_token);
 
     let listener = tokio::net::TcpListener::bind(args.bind)
