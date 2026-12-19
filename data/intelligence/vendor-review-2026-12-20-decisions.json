@@ -1,0 +1,13 @@
+{
+  "approved": ["eae4a162cfd38c5fc3821ea9", "b035b2491b4768ec8d6b99dd"],
+  "rejected": {
+    "Already represented in a published advisory": ["5f95872710daecd6741edd01", "58f43e24486842fd250f0b79", "7e29052e260c9020bd72238c", "fc59611ef3c8db8fe70c183d", "34f61c3c583ca4cc6a93eced", "1c6fb282aaa9493103d6728a", "9db2b9b769c09730043ef8df"],
+    "General release changes without a specific documented issue": ["2b908b3a4dee1452cbf1eef1", "93795801a8cf1e428b31f6ee", "57ca7a2c2a3b04e98b9e9b17", "c9b65ebdfc2fe7505da8a4e7", "8e2eba0f61d7d82bbdac1284"],
+    "Extracted fragment outside the version-specific NVIDIA issue section": ["a19467e1605deeb3f6ddbd1f", "ce65ae733d3707e1cfa25bf3", "47ca3ccede813d0a512919cd", "958b24d41b2e2b4b75a3af85", "e7197f095b5ea46082b11db6", "3d2ae4ff5063f3bef3919e01", "e5af926eecdc3f9659145895"]
+  },
+  "deferred": {
+    "Verify the affected hardware or regional prerequisite against the 26.11.2 package and release notes": ["36a584b4e5eed8b2869323a4", "7be8e544f82149b1536a3c6d", "a089b5cfe9c0cebf9779c114", "22429e9032c561301d21cc96", "7ce8cd72f484b419e81d0f2f", "e4c3e826ab6a3d43b3927deb", "3fece125ed0cd331c4d8878e", "bf0dc315366f0f5f92136e17", "bf032c9e0052dca49f8f5e6f"],
+    "Verify the installed driver branch and hardware from the 26.12.1 signed package": ["3a98c7562c0cdc288bcfb755", "7a0b546b488e64b9bc712ae0", "77ce4f2216c504143fa0a731", "f92a2b87f54a9962a357cb23", "7f1a4757b930753b581cc471", "db55a577bcd9c210881ee18e", "159f9dfa16afd952341f8df8", "cdd5d2017307a712a69fa9d5", "9f186ba81602b2c72d7b28ff", "d5d5f92e3fd07c088b4cee68"],
+    "Verify affected notebook models and GPU-only mode": ["ce2633a6d11714adea70f214"]
+  }
+}

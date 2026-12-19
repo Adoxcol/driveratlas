@@ -1,0 +1,41 @@
+[
+  {
+    "id": "curated-eae4a162cfd38c5fc3821ea9",
+    "provider": "Amd",
+    "driver_version": "32.0.32029.2010",
+    "hardware_vendor_id": "1002",
+    "hardware_device_id": "744C",
+    "subsys_id": "05061043",
+    "hardware_revision": "C8",
+    "hardware_model": "AMD Radeon RX 7900 XTX",
+    "configuration": "Resident Evil Requiem first launch after clearing shader cache",
+    "published_on": "2026-11-18",
+    "source_kind": "OfficialErrata",
+    "source_url": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-11-2.html",
+    "category": "GamingCrash",
+    "severity": "Medium",
+    "is_positive_outcome": false,
+    "reproduced": false,
+    "resolved": true,
+    "corroboration_count": 1,
+    "summary": "AMD documents a fix for a first-launch crash in Resident Evil Requiem after clearing the shader cache on RX 7000 and newer graphics cards.",
+    "cisa_kev": false
+  },
+  {
+    "id": "curated-b035b2491b4768ec8d6b99dd",
+    "provider": "Nvidia",
+    "driver_version": "621.47",
+    "configuration": "Canon Log (C-Log) video playback with rotation",
+    "published_on": "2026-12-01",
+    "source_kind": "OfficialErrata",
+    "source_url": "https://us.download.nvidia.com/Windows/621.47/621.47-geforce-win11-x64-release-notes.pdf#page=14",
+    "category": "Other",
+    "severity": "Low",
+    "is_positive_outcome": false,
+    "reproduced": false,
+    "resolved": true,
+    "corroboration_count": 1,
+    "summary": "NVIDIA lists a fix for visual corruption when rotated Canon Log video is played back (issue 7092249).",
+    "cisa_kev": false
+  }
+]
