@@ -1,4 +1,6 @@
 /target
+/data/intelligence/work/
+__pycache__/
 **/*.rs.bk
 *.db
 *.db-wal

@@ -59,6 +59,15 @@ Use PowerShell 7 to dry-run a vendor advisory manifest. The script validates the
 
 Reuse an advisory's ID when correcting it. A retry updates those same records. Verify the installed driver version for the affected device, including any difference between a download package's label and the version reported by Windows. Record known or resolved status, publication date, the original source, and any explicitly documented Windows or hardware conditions. Include the PCI revision when the verified INF or catalog hardware ID requires it. Vendor and security advisories can inform warnings. Stability scores use independent, relevant outcome evidence from curated telemetry and reproduced reports.
 
+The vendor monitor uses Python 3 and `pdftotext` (Poppler or an equivalent installation). It compares source document hashes, extracts candidate excerpts, and keeps snapshots in the ignored `data/intelligence/work/` directory. The AMD RX 7900 XTX download page can discover newly linked driver notes. Intel and NVIDIA use official pinned PDFs; update their URLs as new releases are verified. Add additional approved release-note URLs to `sources.json` as vendors publish them.
+
+```powershell
+python data/intelligence/monitor.py
+python data/intelligence/monitor.py --interval-minutes 1440
+```
+
+Candidate excerpts need review before publication. The monitor has no write credential and does not infer installed driver versions, hardware compatibility, or stability scores.
+
 `driveratlas check --json` returns an object with `comparisons` and `warnings`. A device reports `CheckIncomplete` when an update source fails or is skipped and the available results cannot establish that the driver is up to date. An explicit `--offline` check uses only the local Windows Update Agent cache.
 
 Offline reputation uses only assessments saved for the same server and complete request, including the hardware profile. Older cache entries without this information are ignored.

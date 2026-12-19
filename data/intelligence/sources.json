@@ -1,0 +1,19 @@
+[
+  {
+    "id": "nvidia-release-62147", "provider": "Nvidia",
+    "url": "https://us.download.nvidia.com/Windows/621.47/621.47-geforce-win11-x64-release-notes.pdf"
+  },
+  {
+    "id": "intel-wifi-2490", "provider": "Intel",
+    "url": "https://downloadmirror.intel.com/932855/ReleaseNotes_WiFi_24.90.0.pdf"
+  },
+  {
+    "id": "amd-adrenalin-26112", "provider": "Amd",
+    "url": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-11-2.html"
+  },
+  {
+    "id": "amd-rx7900xtx-latest", "provider": "Amd",
+    "url": "https://www.amd.com/en/support/downloads/drivers.html/graphics/radeon-rx/radeon-rx-7000-series/amd-radeon-rx-7900-xtx.html",
+    "discover": "RN-RAD-WIN-[0-9-]+\\.html$"
+  }
+]
