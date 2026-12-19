@@ -18,6 +18,14 @@ def timestamp(value):
     return result
 
 
+def profile_identity(profile):
+    if not isinstance(profile, dict) or not all(profile.get(field) for field in ("vendor_id", "device_id", "os_build")):
+        return None
+    return tuple(str(profile.get(field) or "").upper() for field in (
+        "vendor_id", "device_id", "subsys_id", "hardware_revision", "os_build",
+    ))
+
+
 def summarize(predictions, outcomes):
     indexed = {}
     for prediction in predictions:
@@ -31,11 +39,13 @@ def summarize(predictions, outcomes):
     seen = set()
     for outcome in outcomes:
         prediction = indexed.get(outcome.get("case_id"))
-        identity = (outcome.get("contributor_id"), outcome.get("provider"), outcome.get("driver_version"))
+        profile = profile_identity(outcome.get("hardware_profile"))
+        identity = (outcome.get("contributor_id"), outcome.get("provider"), outcome.get("driver_version"), profile)
         label = outcome.get("outcome")
         if (not prediction or not outcome.get("verified") is True or not outcome.get("review_reference")
                 or not identity[0] or identity[0] != prediction.get("contributor_id") or identity in seen
-                or identity[1:] != (prediction["provider"], prediction["driver_version"])
+                or identity[1:3] != (prediction["provider"], prediction["driver_version"])
+                or profile is None or profile != profile_identity(prediction.get("hardware_profile"))
                 or label not in {"WorkingNormally", "ConfirmedDriverProblem"}
                 or timestamp(outcome["observed_at"]) <= timestamp(prediction["recorded_at"])):
             counts["unmatched_or_excluded"] += 1
@@ -70,6 +80,7 @@ def main():
     capture.add_argument("--case-id", required=True)
     capture.add_argument("--contributor-id", required=True)
     capture.add_argument("--assessment", required=True, type=Path)
+    capture.add_argument("--query", required=True, type=Path, help="The exact reputation query used for this assessment")
     capture.add_argument("--predictions", required=True, type=Path)
     evaluate = sub.add_parser("evaluate", help="Evaluate held-out reviewed outcomes")
     evaluate.add_argument("--predictions", required=True, type=Path)
@@ -80,9 +91,14 @@ def main():
         if any(item["case_id"] == args.case_id for item in previous):
             parser.error("Prediction already archived")
         assessment = json.loads(args.assessment.read_text(encoding="utf-8"))
+        query = json.loads(args.query.read_text(encoding="utf-8"))
+        profile = query.get("hardware_profile")
+        if profile_identity(profile) is None or (query.get("provider"), query.get("driver_version")) != (assessment["provider"], assessment["driver_version"]):
+            parser.error("The archived query must identify the same driver and a specific hardware profile")
         dimensions = assessment["global"].get("dimensions")
         prediction = {"case_id": args.case_id, "contributor_id": args.contributor_id, "provider": assessment["provider"],
                       "driver_version": assessment["driver_version"], "recorded_at": datetime.now(timezone.utc).isoformat(),
+                      "hardware_profile": {field: profile.get(field) for field in ("vendor_id", "device_id", "subsys_id", "hardware_revision", "os_build")},
                       "stability_score": dimensions["stability"] if dimensions else None}
         args.predictions.parent.mkdir(parents=True, exist_ok=True)
         with args.predictions.open("a", encoding="utf-8") as stream:

@@ -80,10 +80,11 @@ Point `review.py --work` at that mounted directory to inspect candidates.
 
 ### Existing community driver reports
 
-`community_monitor.py` searches configured public GitHub issue trackers through the GitHub API, including OBS Studio, Godot and DirectX Graphics Samples. It keeps links, issue titles and explicitly mentioned version hints for review. Raw issue bodies, usernames and linked attachments are excluded from stored drafts. Each issue has a stable candidate ID and can be updated on a later poll. Search limits and access-denied responses stop the current pass. The collector does not treat a closed issue as evidence that a driver was fixed.
+`community_monitor.py` searches configured public GitHub issue trackers through the GitHub API, including OBS Studio, Godot and DirectX Graphics Samples. It also follows NVIDIA Developer Forums' supported Windows RSS feed. It keeps links, issue titles and explicitly mentioned version hints for review. Raw issue bodies, usernames and linked attachments are excluded from stored drafts. Each issue has a stable candidate ID and can be updated on a later poll. Rate-limit or access-denied responses stop further GitHub searches in that pass. The collector does not treat a closed issue as evidence that a driver was fixed.
 
 ```powershell
 python data/intelligence/community_monitor.py
+python data/intelligence/community_monitor.py --interval-minutes 360
 python data/intelligence/review.py list
 ```
 
@@ -111,11 +112,11 @@ An operator can accept feedback by starting the server with `--enable-feedback` 
 Use the evaluation tool to archive predictions before the test period, then compare them with independently reviewed outcomes for those same drivers and contributors. Keep the prediction and outcome files in the private work directory. Use the stability dimension from the actual assessment, and treat an unavailable score as an abstention. The evaluator excludes unverified, duplicate, mismatched, and pre-prediction outcomes, and reports coverage, descriptive Brier score and observed working rates by score band.
 
 ```powershell
-python data/intelligence/evaluate.py capture --case-id test-001 --contributor-id REVIEWED-ALIAS --assessment assessment.json --predictions data/intelligence/work/predictions.jsonl
+python data/intelligence/evaluate.py capture --case-id test-001 --contributor-id REVIEWED-ALIAS --query query.json --assessment assessment.json --predictions data/intelligence/work/predictions.jsonl
 python data/intelligence/evaluate.py evaluate --predictions data/intelligence/work/predictions.jsonl --outcomes data/intelligence/work/outcomes.jsonl
 ```
 
-Each reviewed outcome is a JSONL record with `case_id`, `contributor_id`, `provider`, `driver_version`, `observed_at` (UTC timestamp), `outcome` (`WorkingNormally` or `ConfirmedDriverProblem`), `verified` (true), and `review_reference`. A reviewer must establish the tested configuration and verify that the observation was made independently of the prediction. A rollback counts as a confirmed driver problem only if independently attributed to the driver. Unverified feedback remains in the inbox. Calibration metrics require representative real-world outcomes; automated tests use synthetic cases only.
+Each reviewed outcome is a JSONL record with `case_id`, `contributor_id`, `provider`, `driver_version`, `hardware_profile` (vendor and device IDs, subsystem, revision, and OS build), `observed_at` (UTC timestamp), `outcome` (`WorkingNormally` or `ConfirmedDriverProblem`), `verified` (true), and `review_reference`. A reviewer must establish the tested configuration and verify that the observation was made independently of the prediction; the evaluator rejects a different hardware profile. A rollback counts as a confirmed driver problem only if independently attributed to the driver. Unverified feedback remains in the inbox. Calibration metrics require representative real-world outcomes; automated tests use synthetic cases only.
 
 `driveratlas check --json` returns an object with `comparisons` and `warnings`. A device reports `CheckIncomplete` when an update source fails or is skipped and the available results cannot establish that the driver is up to date. An explicit `--offline` check uses only the local Windows Update Agent cache.
 
