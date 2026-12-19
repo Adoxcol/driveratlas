@@ -68,6 +68,16 @@ python data/intelligence/monitor.py --interval-minutes 1440
 
 Candidate excerpts need review before publication. The monitor has no write credential and does not infer installed driver versions, hardware compatibility, or stability scores.
 
+For a persistent Linux homelab worker, build the monitor container and mount a private draft directory. The default interval is daily. The container needs outbound HTTPS and the mounted directory needs to be writable by the selected user.
+
+```bash
+docker build -t driveratlas-monitor data/intelligence
+mkdir -p intelligence-work
+docker run -d --name driveratlas-monitor --restart unless-stopped --user "$(id -u):$(id -g)" --memory 128m --cpus 0.10 --pids-limit 32 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:size=48m -v "$PWD/intelligence-work:/work" driveratlas-monitor
+```
+
+Point `review.py --work` at that mounted directory to inspect candidates.
+
 The local review queue keeps candidate decisions and verification notes in `work/reviews/`. Inspect a candidate, prepare a structured report using the verified installed version and hardware identifiers, and record the independent package/source verification. Rejected candidates stay out of the approved export. The exported manifest can be validated or imported through the existing curator-only importer.
 
 ```powershell

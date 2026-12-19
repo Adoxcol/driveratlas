@@ -1,0 +1,6 @@
+FROM alpine:3.22
+RUN apk add --no-cache python3 poppler-utils ca-certificates && install -d /work /app
+WORKDIR /app
+COPY monitor.py sources.json /app/
+ENTRYPOINT ["python3", "/app/monitor.py", "--work", "/work"]
+CMD ["--interval-minutes", "1440"]
