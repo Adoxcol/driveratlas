@@ -20,6 +20,14 @@ class MonitorTests(unittest.TestCase):
         for url in ("https://amd.com.evil.example/file", "http://amd.com/file", "https://fake@amd.com/file"):
             self.assertFalse(allowed(url, "Amd"))
 
+    def test_nvidia_ignores_unrelated_numbered_sections(self):
+        lines = ["2.1 Known Issues with a compiler", "This old driver may crash.",
+                 "3.1 Fixed Issues in Version 621.47", "A game may crash on start.",
+                 "3.2 Open Issues in Version 621.47", "Video playback may fail.",
+                 "3.3 Issues Not Caused by NVIDIA Drivers", "Another application may fail."]
+        result = candidates(lines, "Nvidia", "https://nvidia.com/notes.pdf")
+        self.assertEqual([item["section"] for item in result], ["fixed", "open"])
+
     def test_same_document_is_not_duplicated(self):
         source = {"id": "amd", "provider": "Amd", "url": "https://amd.com/notes"}
         html = b"<h2>Known Issues</h2><li>Game may crash while loading.</li>"

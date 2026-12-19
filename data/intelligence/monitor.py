@@ -15,6 +15,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 ROOT = Path(__file__).resolve().parent
 HOSTS = {"Nvidia": "nvidia.com", "Intel": "intel.com", "Amd": "amd.com", "Realtek": "realtek.com"}
 MAX_BYTES = 12 * 1024 * 1024
+PARSER_VERSION = 2
 
 
 def allowed(url, provider):
@@ -103,13 +104,22 @@ def candidates(lines, provider, url):
         if re.search(r"\.{5,}\s*\d+$", line):
             continue
         lower = re.sub(r"^\d+(?:\.\d+)+\s+", "", line.lower().rstrip(":"))
+        if provider == "Nvidia" and ".pdf" in url.lower():
+            # Chapter headings in the PDF contain unrelated historical and platform notes.
+            numbered = re.match(r"^(\d+\.\d+(?:\.\d+)*)\s+", line)
+            if numbered and numbered.group(1) not in {"3.1", "3.2"}:
+                if not numbered.group(1).startswith(("3.1.", "3.2.")):
+                    section = None
+                continue
+            if re.match(r"^(known|open|unresolved|fixed|resolved) issues\b", lower) and not numbered:
+                continue
         if re.match(r"^(known|open|unresolved) issues\b", lower):
             section = "open"
             continue
         if re.match(r"^(key issues fixed and changes|fixed issues|resolved issues|bug fixes)\b", lower):
             section = "change" if "and changes" in lower else "fixed"
             continue
-        if re.match(r"^(notes|legal notices|additional information|packaged contents|supported products|compatib|installing|disclaimer|copyright|issues not caused|chapter)\b", lower):
+        if re.match(r"^(notes|legal notices|additional information|packaged contents|supported products|compatib|installing|disclaimer|copyright|issues not caused|chapter|highlights|new game support|new feature support)\b", lower):
             section = None
         if not section or len(line) < 18 or len(line) > 500:
             continue
@@ -145,17 +155,18 @@ def monitor(source, work):
     digest = hashlib.sha256(data).hexdigest()
     base = work / source["id"]
     previous = base / "latest.json"
-    if previous.exists() and json.loads(previous.read_text(encoding="utf-8"))["sha256"] == digest:
+    last = json.loads(previous.read_text(encoding="utf-8")) if previous.exists() else {}
+    if last.get("parser_version") == PARSER_VERSION and last.get("sha256") == digest:
         return "unchanged"
     drafts = candidates(lines, provider, url)
     if not drafts:
         raise ValueError("No recognizable advisory excerpts; review document format")
     content_digest = hashlib.sha256(json.dumps(drafts, sort_keys=True).encode()).hexdigest()
-    if previous.exists() and json.loads(previous.read_text(encoding="utf-8")).get("content_sha256") == content_digest:
+    if last.get("parser_version") == PARSER_VERSION and last.get("content_sha256") == content_digest:
         return "unchanged advisory content"
     snapshot = {"sha256": digest, "url": url, "checked_at": datetime.now(timezone.utc).isoformat(),
-                "content_sha256": content_digest, "drafts": drafts}
-    save_json(base / f"{digest}.json", snapshot)
+                "content_sha256": content_digest, "parser_version": PARSER_VERSION, "drafts": drafts}
+    save_json(base / f"{content_digest}.json", snapshot)
     save_json(previous, snapshot)
     return f"{len(drafts)} candidate excerpts"
 
