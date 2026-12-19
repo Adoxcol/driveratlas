@@ -85,6 +85,17 @@ After a fresh scan and Intelligence query, choose **Give feedback** on a driver,
 
 An operator can accept feedback by starting the server with `--enable-feedback` and exposing `POST /v1/feedback`. It is disabled by default. Feedback is stored in a separate, limited inbox and repeat submissions for the same contributor, hardware, and driver update the existing entry. Authorized curators can retrieve it through `GET /v1/feedback/inbox` using the report-write bearer token. Self-reported outcomes require verification before they can inform reputation scores.
 
+### Scoring evaluation
+
+Use the evaluation tool to archive predictions before the test period, then compare them with independently reviewed outcomes for those same drivers and contributors. Keep the prediction and outcome files in the private work directory. Use the stability dimension from the actual assessment, and treat an unavailable score as an abstention. The evaluator excludes unverified, duplicate, mismatched, and pre-prediction outcomes, and reports coverage, descriptive Brier score and observed working rates by score band.
+
+```powershell
+python data/intelligence/evaluate.py capture --case-id test-001 --contributor-id REVIEWED-ALIAS --assessment assessment.json --predictions data/intelligence/work/predictions.jsonl
+python data/intelligence/evaluate.py evaluate --predictions data/intelligence/work/predictions.jsonl --outcomes data/intelligence/work/outcomes.jsonl
+```
+
+Each reviewed outcome is a JSONL record with `case_id`, `contributor_id`, `provider`, `driver_version`, `observed_at` (UTC timestamp), `outcome` (`WorkingNormally` or `ConfirmedDriverProblem`), `verified` (true), and `review_reference`. A reviewer must establish the tested configuration and verify that the observation was made independently of the prediction. A rollback counts as a confirmed driver problem only if independently attributed to the driver. Unverified feedback remains in the inbox. Calibration metrics require representative real-world outcomes; automated tests use synthetic cases only.
+
 `driveratlas check --json` returns an object with `comparisons` and `warnings`. A device reports `CheckIncomplete` when an update source fails or is skipped and the available results cannot establish that the driver is up to date. An explicit `--offline` check uses only the local Windows Update Agent cache.
 
 Offline reputation uses only assessments saved for the same server and complete request, including the hardware profile. Older cache entries without this information are ignored.
