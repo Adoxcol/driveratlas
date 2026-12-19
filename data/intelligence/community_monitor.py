@@ -5,7 +5,9 @@ import json
 import re
 import time
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
+from xml.etree import ElementTree
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -21,6 +23,13 @@ def issue_url_allowed(url, repository):
     parsed = urlsplit(url)
     return (parsed.scheme == "https" and parsed.netloc == "github.com"
             and re.fullmatch(rf"/{re.escape(repository)}/issues/\d+", parsed.path, re.I) is not None
+            and not parsed.query and not parsed.fragment)
+
+
+def forum_url_allowed(url):
+    parsed = urlsplit(url)
+    return (parsed.scheme == "https" and parsed.netloc == "forums.developer.nvidia.com"
+            and re.fullmatch(r"/t/[^/]+/\d+(?:/\d+)?", parsed.path) is not None
             and not parsed.query and not parsed.fragment)
 
 
@@ -70,8 +79,37 @@ def search(source):
     return [candidate for issue in items if (candidate := issue_candidate(issue, repository)) is not None]
 
 
+def forum_search(source):
+    feed = source["feed"]
+    if feed != "https://forums.developer.nvidia.com/tag/windows.rss":
+        raise ValueError("Unsupported forum feed; configure a reviewed, official endpoint")
+    request = Request(feed, headers={"User-Agent": "DriverAtlas-Curation/1.0"})
+    with build_opener(NoRedirect()).open(request, timeout=30) as response:
+        data = response.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            raise ValueError("Feed exceeds size limit")
+    if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
+        raise ValueError("Unexpected XML declaration")
+    candidates = []
+    for item in ElementTree.fromstring(data).findall("./channel/item"):
+        title = item.findtext("title", "")
+        body = re.sub(r"<[^>]+>", " ", item.findtext("description", ""))
+        text = (title + " " + body[:80000]).lower()
+        url = item.findtext("link", "")
+        if not forum_url_allowed(url) or not re.search(r"\bwindows\b|win(?:10|11)\b", text) or not re.search(r"\bdriver[s]?\b|device lost|driver timeout", text):
+            continue
+        versions = sorted(set(re.findall(r"\b\d{3}\.\d{2}\b", text)))
+        published = item.findtext("pubDate")
+        created_at = parsedate_to_datetime(published).isoformat() if published else None
+        candidates.append({"id": hashlib.sha256(("community\0" + url).encode()).hexdigest()[:24],
+                           "provider": "Nvidia", "provider_hints": ["Nvidia"], "source_kind": "ForumReport",
+                           "url": url, "section": "community", "excerpt": safe_title(title),
+                           "driver_version_hints": versions, "feed": feed, "created_at": created_at})
+    return candidates
+
+
 def monitor_community(source, work):
-    drafts = search(source)
+    drafts = forum_search(source) if "feed" in source else search(source)
     base = work / source["id"]
     digest = hashlib.sha256(json.dumps(drafts, sort_keys=True).encode()).hexdigest()
     snapshot = base / f"{digest}.json"
@@ -91,16 +129,19 @@ def main():
         parser.error("Community polling must be at least hourly")
     while True:
         failures = 0
+        github_limited = False
         for source in json.loads(args.sources.read_text(encoding="utf-8")):
             if not re.fullmatch(r"[a-z0-9-]+", source["id"]):
                 parser.error("Invalid source identifier")
+            if github_limited and "repository" in source:
+                continue
             try:
                 print(f"{source['id']}: {monitor_community(source, args.work)}", flush=True)
-            except (OSError, ValueError) as error:
+            except (OSError, ValueError, ElementTree.ParseError) as error:
                 failures += 1
                 print(f"{source['id']}: {error}", flush=True)
-                if getattr(error, "code", None) in (403, 429):
-                    break
+                if "repository" in source and getattr(error, "code", None) in (403, 429):
+                    github_limited = True
         if not args.interval_minutes:
             return int(failures > 0)
         time.sleep(args.interval_minutes * 60)

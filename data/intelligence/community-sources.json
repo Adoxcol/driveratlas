@@ -1,5 +1,6 @@
 [
   {"id":"github-obs-studio","repository":"obsproject/obs-studio","query":"driver Windows crash"},
   {"id":"github-directx-samples","repository":"microsoft/DirectX-Graphics-Samples","query":"driver Windows"},
-  {"id":"github-godot","repository":"godotengine/godot","query":"driver Windows crash"}
+  {"id":"github-godot","repository":"godotengine/godot","query":"driver Windows crash"},
+  {"id":"nvidia-windows-forum","feed":"https://forums.developer.nvidia.com/tag/windows.rss","provider":"Nvidia"}
 ]

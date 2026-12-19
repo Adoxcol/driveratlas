@@ -1,10 +1,15 @@
 import unittest
 
-from community_monitor import issue_candidate
+from community_monitor import forum_url_allowed, issue_candidate
 from review import validate_report
 
 
 class CommunityTests(unittest.TestCase):
+    def test_forum_links_are_scoped_to_vendor_topics(self):
+        self.assertTrue(forum_url_allowed("https://forums.developer.nvidia.com/t/example/123"))
+        self.assertFalse(forum_url_allowed("https://forums.developer.nvidia.com.evil.example/t/example/123"))
+        self.assertFalse(forum_url_allowed("https://forums.developer.nvidia.com/login"))
+
     def test_issue_collection_drops_identity_and_raw_body(self):
         issue = {"html_url": "https://github.com/obsproject/obs-studio/issues/1", "title": "Windows OBS crash",
                  "body": "NVIDIA driver version 610.62 on Windows 11; contact private@example.com",

@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import urldefrag
 
 from monitor import ROOT, allowed, save_json
-from community_monitor import issue_url_allowed
+from community_monitor import issue_url_allowed, forum_url_allowed
 
 
 def load_drafts(work):
@@ -30,7 +30,10 @@ def validate_report(draft, report):
     if community:
         if report.get("provider") not in draft["provider_hints"] or report.get("source_kind") != "ForumReport":
             raise ValueError("Review the reported vendor and preserve community classification")
-        if not issue_url_allowed(report.get("source_url", ""), draft["repository"]) or report["source_url"] != draft["url"]:
+        source_url = report.get("source_url", "")
+        source_valid = (issue_url_allowed(source_url, draft["repository"]) if "repository" in draft
+                        else forum_url_allowed(source_url))
+        if not source_valid or source_url != draft["url"]:
             raise ValueError("Community report must cite the original issue")
         if report.get("resolved") is not False or not report.get("hardware_model") or not report.get("configuration"):
             raise ValueError("Community reports need a reported model, scenario and unresolved status")
