@@ -95,21 +95,22 @@ impl ServerStore {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT report_json FROM reports
+                "SELECT report_json, MAX(0, (unixepoch() - created_at_epoch) / 86400) FROM reports
                  WHERE provider = ?1 AND driver_version = ?2 AND authenticated = 1",
             )
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map(
                 params![provider.slug(), driver_version.trim().to_ascii_lowercase()],
-                |r| r.get::<_, String>(0),
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?)),
             )
             .map_err(|e| e.to_string())?;
 
         let mut out = Vec::new();
         for row in rows {
-            let raw = row.map_err(|e| e.to_string())?;
-            if let Ok(parsed) = serde_json::from_str::<EvidenceReport>(&raw) {
+            let (raw, days_since_ingest) = row.map_err(|e| e.to_string())?;
+            if let Ok(mut parsed) = serde_json::from_str::<EvidenceReport>(&raw) {
+                parsed.report_age_days = parsed.report_age_days.saturating_add(days_since_ingest);
                 out.push(parsed);
             }
         }

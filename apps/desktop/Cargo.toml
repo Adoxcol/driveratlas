@@ -17,6 +17,8 @@ driveratlas-storage = { path = "../../crates/storage" }
 driveratlas-win-hw = { path = "../../crates/win-hw" }
 serde_json = { workspace = true }
 slint = { workspace = true }
+url = { workspace = true }
+windows = { workspace = true, features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 slint-build = { workspace = true }

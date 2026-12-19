@@ -50,6 +50,15 @@ Health and reputation queries are public. To enable report submission and text i
 
 Reports stored before write authentication was introduced remain in SQLite and are excluded from reputation scores. Review their sources and resubmit the reports you can verify through the authenticated API.
 
+Use PowerShell 7 to dry-run a vendor advisory manifest. The script validates the batch and prints each record's ID, version, and source. To import, set the same curator token in the importing shell and target the server's private write endpoint.
+
+```powershell
+./data/intelligence/import-advisories.ps1
+./data/intelligence/import-advisories.ps1 -Apply -Server http://127.0.0.1:8787
+```
+
+Reuse an advisory's ID when correcting it. A retry updates those same records. Verify the installed driver version for the affected device, including any difference between a download package's label and the version reported by Windows. Record known or resolved status, publication date, the original source, and any explicitly documented Windows or hardware conditions. Include the PCI revision when the verified INF or catalog hardware ID requires it. Vendor and security advisories can inform warnings. Stability scores use independent, relevant outcome evidence from curated telemetry and reproduced reports.
+
 `driveratlas check --json` returns an object with `comparisons` and `warnings`. A device reports `CheckIncomplete` when an update source fails or is skipped and the available results cannot establish that the driver is up to date. An explicit `--offline` check uses only the local Windows Update Agent cache.
 
 Offline reputation uses only assessments saved for the same server and complete request, including the hardware profile. Older cache entries without this information are ignored.

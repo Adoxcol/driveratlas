@@ -109,8 +109,37 @@ export struct IntelligenceRow {
     personal-level: int,
     dimensions-text: string,
     reasons-text: string,
+    evidence-count: int,
     evidence-summary: string,
     source-label: string,
+}
+
+export struct IntelligenceEvidenceRow {
+    status: string,
+    summary: string,
+    scope: string,
+    source-label: string,
+    source-url: string,
+}
+
+component IntelligenceEvidenceCard inherits SurfaceCard {
+    in property <IntelligenceEvidenceRow> evidence;
+    callback open-source(string);
+    VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+        SectionTitle { text: evidence.status; }
+        if evidence.scope != "" : ColumnLabel { text: evidence.scope; wrap: word-wrap; }
+        Text { text: evidence.summary; color: Theme.on-surface; font-size: Theme.font-body; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 12px;
+            ColumnLabel { text: evidence.source-label; horizontal-stretch: 1; }
+            if evidence.source-url != "" : ActionButton {
+                label: "Open source";
+                clicked => { root.open-source(evidence.source-url); }
+            }
+        }
+    }
 }
 
 export component DriverAtlasWindow inherits Window {
@@ -165,6 +194,14 @@ export component DriverAtlasWindow inherits Window {
     in-out property <[DownloadRow]> downloads: [];
     in-out property <[HistoryRow]> history-rows: [];
     in-out property <[IntelligenceRow]> intelligence-rows: [];
+    in-out property <[IntelligenceEvidenceRow]> intelligence-evidence: [];
+    in-out property <[IntelligenceEvidenceRow]> intelligence-resolved: [];
+    in-out property <[IntelligenceEvidenceRow]> intelligence-other: [];
+    private property <string> intelligence-evidence-title;
+    private property <string> intelligence-score-details;
+    private property <bool> show-resolved-issues;
+    private property <bool> show-other-configurations;
+    private property <bool> show-score-details;
 
     in-out property <DeviceRow> current-device: {
         instance-id: "",
@@ -201,6 +238,8 @@ export component DriverAtlasWindow inherits Window {
     callback show-issues-requested();
     callback review-requested(string);
     callback query-intelligence-requested();
+    callback show-intelligence-evidence(string);
+    callback open-intelligence-source(string);
     callback save-intelligence-settings(string, bool);
     callback download-requested(string);
     callback cancel-download-requested();
@@ -222,6 +261,8 @@ export component DriverAtlasWindow inherits Window {
     changed large-text => {
         Theme.large-text = root.large-text;
     }
+
+    changed intelligence-rows => { root.close-intelligence-evidence(); }
 
     init => {
         Theme.dark-mode = root.dark-mode;
@@ -259,8 +300,22 @@ export component DriverAtlasWindow inherits Window {
 
     function close-review() { root.review-requested(""); }
 
+    function close-intelligence-evidence() {
+        root.intelligence-evidence = [];
+        root.intelligence-resolved = [];
+        root.intelligence-other = [];
+        root.intelligence-evidence-title = "";
+        root.show-resolved-issues = false;
+        root.show-other-configurations = false;
+        root.show-score-details = false;
+    }
+
     FocusScope {
         key-pressed(event) => {
+            if (event.text == Key.Escape && root.active-tab == 3 && root.intelligence-evidence-title != "") {
+                root.close-intelligence-evidence();
+                return accept;
+            }
             if (event.text == Key.Escape && root.active-tab == 1 && root.update-review.instance-id != "") {
                 root.close-review();
                 return accept;
@@ -405,7 +460,7 @@ export component DriverAtlasWindow inherits Window {
                             enabled: !root.querying-intelligence;
                             clicked => {
                                 if (root.intelligence-server-url == "") { root.navigate(7); }
-                                else { root.query-intelligence-requested(); }
+                                else { root.close-intelligence-evidence(); root.query-intelligence-requested(); }
                             }
                         }
                     }
@@ -925,11 +980,11 @@ export component DriverAtlasWindow inherits Window {
                         body: root.intelligence-server-url == "" ? "Connect an optional server to see reputation and compatibility reports."
                             : root.querying-intelligence ? "Checking your installed drivers against the configured server." : "Query intelligence to look up your installed drivers.";
                     }
-                    if root.intelligence-rows.length > 0 : SurfaceCard {
+                    if root.intelligence-rows.length > 0 && root.intelligence-evidence-title == "" : SurfaceCard {
                         vertical-stretch: 1;
                         ListView {
                             for row in root.intelligence-rows : Rectangle {
-                                height: Theme.large-text ? 159px : 140px;
+                                height: row.evidence-count > 0 ? (Theme.large-text ? 159px : 140px) : (Theme.large-text ? 112px : 96px);
                                 VerticalLayout {
                                     padding: 15px;
                                     spacing: 6px;
@@ -938,15 +993,91 @@ export component DriverAtlasWindow inherits Window {
                                         VerticalLayout {
                                             horizontal-stretch: 1; spacing: 2px;
                                             Text { text: row.device-name; font-size: Theme.font-body; font-weight: 700; color: Theme.on-surface; overflow: elide; }
-                                            Text { text: row.provider-label + "  ·  " + row.driver-version + "  ·  " + row.source-label; font-size: Theme.font-caption; color: Theme.on-surface-variant; overflow: elide; }
+                                            Text { text: row.provider-label + "  ·  Installed " + row.driver-version + "  ·  " + row.source-label; font-size: Theme.font-caption; color: Theme.on-surface-variant; overflow: elide; }
                                         }
                                         VerticalLayout { alignment: center; StatusPill { text: row.personal-label; level: row.personal-level; } }
                                     }
-                                    Text { text: "Score " + row.global-score + "  ·  Confidence: " + row.confidence + "  ·  " + row.dimensions-text; font-size: Theme.font-caption; color: Theme.primary; overflow: elide; }
-                                    Text { text: row.reasons-text; font-size: Theme.font-caption; color: Theme.on-surface; wrap: word-wrap; overflow: elide; vertical-stretch: 1; }
-                                    if row.evidence-summary != "" : Text { text: row.evidence-summary; font-size: Theme.font-caption; color: Theme.on-surface-variant; overflow: elide; }
+                                    if row.evidence-summary != "" : ColumnLabel { text: row.evidence-summary; }
+                                    Text { text: row.global-score == "" ? "Stability score unavailable" : "Stability score " + row.global-score + " · " + row.confidence + " confidence"; font-size: Theme.font-caption; color: Theme.on-surface-variant; overflow: elide; }
+                                    if row.evidence-count > 0 : HorizontalLayout {
+                                        alignment: start;
+                                        ActionButton {
+                                            label: "View evidence";
+                                            clicked => {
+                                                root.close-intelligence-evidence();
+                                                root.intelligence-evidence-title = row.device-name + " · " + row.driver-version;
+                                                root.intelligence-score-details = row.dimensions-text + (row.reasons-text != "" ? "\n" + row.reasons-text : "");
+                                                root.show-intelligence-evidence(row.instance-id);
+                                            }
+                                        }
+                                    }
                                 }
                                 Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.outline-variant; }
+                            }
+                        }
+                    }
+
+                    if root.intelligence-evidence-title != "" : VerticalLayout {
+                        vertical-stretch: 1;
+                        spacing: 12px;
+                        HorizontalLayout {
+                            spacing: 14px;
+                            ActionButton { label: "← Back to results"; clicked => { root.close-intelligence-evidence(); } }
+                            SectionTitle { text: root.intelligence-evidence-title; horizontal-stretch: 1; overflow: elide; }
+                            ActionButton {
+                                label: root.show-score-details ? "Hide score details" : "Score details";
+                                clicked => { root.show-score-details = !root.show-score-details; }
+                            }
+                        }
+                        ScrollView {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                spacing: 10px;
+                                alignment: start;
+                                if root.show-score-details : Text {
+                                    text: root.intelligence-score-details;
+                                    color: Theme.on-surface;
+                                    font-size: Theme.font-body;
+                                    wrap: word-wrap;
+                                }
+                                for item in root.intelligence-evidence : IntelligenceEvidenceCard {
+                                    evidence: item;
+                                    open-source(url) => { root.open-intelligence-source(url); }
+                                }
+                                if root.intelligence-resolved.length > 0 : VerticalLayout {
+                                    spacing: 10px;
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        ActionButton {
+                                            label: (root.show-resolved-issues ? "Hide resolved issues" : "Resolved issues") + " (" + root.intelligence-resolved.length + ")";
+                                            clicked => { root.show-resolved-issues = !root.show-resolved-issues; }
+                                        }
+                                    }
+                                    if root.show-resolved-issues : VerticalLayout {
+                                        spacing: 10px;
+                                        for item in root.intelligence-resolved : IntelligenceEvidenceCard {
+                                            evidence: item;
+                                            open-source(url) => { root.open-intelligence-source(url); }
+                                        }
+                                    }
+                                }
+                                if root.intelligence-other.length > 0 : VerticalLayout {
+                                    spacing: 10px;
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        ActionButton {
+                                            label: (root.show-other-configurations ? "Hide other configurations" : "Other configurations") + " (" + root.intelligence-other.length + ")";
+                                            clicked => { root.show-other-configurations = !root.show-other-configurations; }
+                                        }
+                                    }
+                                    if root.show-other-configurations : VerticalLayout {
+                                        spacing: 10px;
+                                        for item in root.intelligence-other : IntelligenceEvidenceCard {
+                                            evidence: item;
+                                            open-source(url) => { root.open-intelligence-source(url); }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

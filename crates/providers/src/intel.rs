@@ -2,7 +2,7 @@ use crate::allowlist::validate_download_url;
 use crate::{DiscoveryContext, DriverProvider, ProviderError};
 use driveratlas_core::{
     DeviceClass, DeviceRecord, DriverCandidate, DriverPackageType, DriverReleaseChannel,
-    DriverVersion, HwidMatchRank, ProviderId,
+    DriverVersion, ProviderId,
 };
 use reqwest::blocking::Client;
 use serde::Deserialize;
@@ -48,10 +48,7 @@ impl IntelProvider {
         Self { client }
     }
 
-    pub fn parse_search_json(
-        json_text: &str,
-        matched_hwid: Option<&str>,
-    ) -> Result<Vec<DriverCandidate>, ProviderError> {
+    fn parse_search_json(json_text: &str) -> Result<Vec<DriverCandidate>, ProviderError> {
         let resp: IntelSearchResponse = serde_json::from_str(json_text)
             .map_err(|e| ProviderError::Parse(format!("Intel JSON error: {e}")))?;
 
@@ -87,8 +84,9 @@ impl IntelProvider {
                 package_type: DriverPackageType::GenericDch,
                 release_channel: DriverReleaseChannel::Whql,
                 supported_os: vec!["Windows 10/11 x64".to_string()],
-                matched_hwid: matched_hwid.map(str::to_string),
-                match_rank: matched_hwid.map(|_| HwidMatchRank::ExactHardwareId { hwid_index: 0 }),
+                // This search response names packages but has no supported hardware IDs.
+                matched_hwid: None,
+                match_rank: None,
                 is_security_update: false,
                 known_issues_summary: None,
             });
@@ -132,7 +130,7 @@ impl DriverProvider for IntelProvider {
             "https://www.intel.com/content/www/us/en/search.html?ws=ids-json&q={query}&page=1"
         );
         let body = self.client.get(url).send()?.error_for_status()?.text()?;
-        Self::parse_search_json(&body, device.hardware_ids.first().map(String::as_str))
+        Self::parse_search_json(&body)
     }
 }
 
@@ -154,9 +152,11 @@ mod tests {
             ]
         }"#;
 
-        let items = IntelProvider::parse_search_json(fixture, Some(r"PCI\VEN_8086&DEV_51F0")).unwrap();
+        let items = IntelProvider::parse_search_json(fixture).unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].version, Some(DriverVersion::new(23, 80, 0, 4)));
         assert!(items[0].download_url.is_some());
+        assert!(items[0].matched_hwid.is_none());
+        assert!(items[0].match_rank.is_none());
     }
 }

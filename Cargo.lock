@@ -1335,6 +1335,8 @@ dependencies = [
  "serde_json",
  "slint",
  "slint-build",
+ "url",
+ "windows 0.58.0",
 ]
 
 [[package]]

@@ -1,9 +1,11 @@
 use crate::dedup::deduplicate_reports;
 use crate::models::{
-    DimensionScores, EvidenceConfidence, EvidenceLink, EvidenceReport, GlobalReputation,
+    Applicability, DimensionScores, EvidenceConfidence, EvidenceLink, EvidenceReport, GlobalReputation,
     HardwareProfile, IssueCategory, IssueSeverity, PersonalCompatibility, ReputationAssessment,
+    SourceKind, WindowsFamily,
 };
 use driveratlas_core::{ProviderId, RecommendationChannel, RecommendationState};
+use std::collections::HashSet;
 
 const MIN_EFFECTIVE_SAMPLE_SIZE: f32 = 10.0;
 const MIN_INDEPENDENT_CLUSTERS: usize = 5;
@@ -42,7 +44,7 @@ pub fn assess_driver(
     let mut sentiment = DimAccumulator::default();
 
     let mut n_eff = 0.0f32;
-    let mut independent_reports = 0usize;
+    let mut scored_sources = HashSet::new();
     let mut critical_issues = 0usize;
     let mut unpatched_critical_cve = false;
 
@@ -53,32 +55,59 @@ pub fn assess_driver(
     let mut evidence_links: Vec<EvidenceLink> = Vec::new();
 
     for c in &clusters {
-        independent_reports += c.corroboration_count as usize;
+        let (applicability, scope_label) = evidence_scope(c, profile);
+        let relevant = matches!(applicability, Applicability::Unspecified | Applicability::MatchesProfile);
+        let positive = c.is_positive_outcome || c.category == IssueCategory::PositiveOutcome;
+        if relevant && !positive && !c.resolved && c.source_kind != SourceKind::ForumReport {
+            if c.severity == IssueSeverity::Critical {
+                critical_issues += 1;
+            }
+            if c.category == IssueCategory::SecurityVulnerability
+                && matches!(c.source_kind, SourceKind::SecurityAdvisory | SourceKind::OfficialErrata)
+                && (c.cisa_kev || c.cvss_score.unwrap_or(0.0) >= 7.0)
+            {
+                unpatched_critical_cve = true;
+            }
+            if applicability == Applicability::MatchesProfile {
+                personal_matches += 1;
+                personal_critical |= c.severity == IssueSeverity::Critical;
+                personal_caution |= matches!(c.severity, IssueSeverity::High | IssueSeverity::Medium);
+                personal_reasons.push(c.summary.clone());
+            }
+        }
+
+        evidence_links.push(EvidenceLink {
+            summary: c.summary.clone(),
+            category: c.category,
+            severity: c.severity,
+            source_kind: c.source_kind,
+            source_url: c.source_url.clone(),
+            published_on: c.published_on.clone(),
+            applicability,
+            scope_label,
+            resolved: c.resolved,
+            corroboration_count: c.corroboration_count,
+        });
+
+        let source = c.source_url.split('#').next().unwrap_or_default().trim_end_matches('/');
+        if !relevant || c.resolved || !c.source_kind.is_stability_evidence() || c.id.starts_with("ext-")
+            || !scored_sources.insert(source)
+        {
+            continue;
+        }
         let recency_decay = (-0.005 * (c.report_age_days as f32)).exp();
-        let cluster_scale = 1.0 + 0.35 * (1.0 + c.corroboration_count as f32).ln();
-        let w = (c.source_kind.credibility_weight() * cluster_scale * recency_decay).max(0.05);
+        let w = (c.source_kind.credibility_weight() * recency_decay).max(0.05);
         n_eff += w;
 
-        if c.is_positive_outcome || c.category == IssueCategory::PositiveOutcome {
+        if positive {
             stability.pos_weight += w;
             compatibility.pos_weight += w;
             performance.pos_weight += w * 0.8;
             security.pos_weight += w * 0.5;
             sentiment.pos_weight += w;
         } else {
-            let resolved_factor = if c.resolved { 0.35 } else { 1.0 };
             let repro_factor = if c.reproduced { 1.15 } else { 0.85 };
-            let pen = w * c.severity.penalty() * resolved_factor * repro_factor;
-
-            if !c.resolved && c.severity == IssueSeverity::Critical {
-                critical_issues += 1;
-            }
-            if !c.resolved
-                && c.category == IssueCategory::SecurityVulnerability
-                && (c.cisa_kev || c.cvss_score.unwrap_or(0.0) >= 7.0)
-            {
-                unpatched_critical_cve = true;
-            }
+            let pen = w * c.severity.penalty() * repro_factor;
 
             match c.category {
                 IssueCategory::Bsod
@@ -113,36 +142,20 @@ pub fn assess_driver(
                 }
             }
 
-            // Hardware-specific personal compatibility matching
-            if let Some(reason) = match_personal_profile(c, profile) {
-                personal_matches += 1;
-                if !c.resolved {
-                    if c.severity == IssueSeverity::Critical {
-                        personal_critical = true;
-                    } else if matches!(c.severity, IssueSeverity::High | IssueSeverity::Medium) {
-                        personal_caution = true;
-                    }
-                    personal_reasons.push(reason);
-                }
-            }
-        }
-
-        if evidence_links.len() < 8 {
-            evidence_links.push(EvidenceLink {
-                summary: c.summary.clone(),
-                category: c.category,
-                severity: c.severity,
-                source_kind: c.source_kind,
-                source_url: c.source_url.clone(),
-                resolved: c.resolved,
-                corroboration_count: c.corroboration_count,
-            });
         }
     }
 
+    evidence_links.sort_by_key(|item| (
+        item.applicability == Applicability::OtherConfiguration,
+        item.resolved || item.category == IssueCategory::PositiveOutcome,
+    ));
+    let evidence_total = evidence_links.len();
+    evidence_links.truncate(8);
+
+    let independent_reports = scored_sources.len();
     let confidence = if n_eff < 3.0 {
         EvidenceConfidence::None
-    } else if n_eff < MIN_EFFECTIVE_SAMPLE_SIZE || clusters.len() < MIN_INDEPENDENT_CLUSTERS {
+    } else if n_eff < MIN_EFFECTIVE_SAMPLE_SIZE || independent_reports < MIN_INDEPENDENT_CLUSTERS {
         EvidenceConfidence::Low
     } else if n_eff < 30.0 {
         EvidenceConfidence::Medium
@@ -151,7 +164,7 @@ pub fn assess_driver(
     };
 
     let has_sufficient_evidence =
-        n_eff >= MIN_EFFECTIVE_SAMPLE_SIZE && clusters.len() >= MIN_INDEPENDENT_CLUSTERS;
+        n_eff >= MIN_EFFECTIVE_SAMPLE_SIZE && independent_reports >= MIN_INDEPENDENT_CLUSTERS;
 
     let (global_score, dimensions) = if has_sufficient_evidence {
         let dims = DimensionScores {
@@ -243,6 +256,7 @@ pub fn assess_driver(
             reasons: personal_reasons,
         },
         evidence: evidence_links,
+        evidence_total,
     }
 }
 
@@ -256,55 +270,53 @@ fn channel_weights(channel: RecommendationChannel) -> (f32, f32, f32, f32, f32) 
     }
 }
 
-fn match_personal_profile(report: &EvidenceReport, profile: &HardwareProfile) -> Option<String> {
-    let mut specificity = 0u8;
-
-    if let (Some(rv), Some(pv)) = (&report.hardware_vendor_id, &profile.vendor_id) {
-        if !rv.eq_ignore_ascii_case(pv) {
-            return None;
-        }
-        specificity += 1;
-    }
-
-    if let (Some(rd), Some(pd)) = (&report.hardware_device_id, &profile.device_id) {
-        if !rd.eq_ignore_ascii_case(pd) {
-            return None;
-        }
-        specificity += 1;
-    }
-
-    if let (Some(rs), Some(ps)) = (&report.subsys_id, &profile.subsys_id) {
-        if !rs.eq_ignore_ascii_case(ps) {
-            return None;
-        }
-        specificity += 1;
-    }
-
-    if let (Some(rmm), Some(pmm)) = (report.multi_monitor, profile.multi_monitor) {
-        if rmm && !pmm {
-            return None;
-        }
-        if rmm && pmm {
-            specificity += 1;
+fn evidence_scope(report: &EvidenceReport, profile: &HardwareProfile) -> (Applicability, String) {
+    let mut checks = Vec::new();
+    let mut labels = Vec::new();
+    for (label, required, actual) in [
+        ("Vendor ID", &report.hardware_vendor_id, &profile.vendor_id),
+        ("Device ID", &report.hardware_device_id, &profile.device_id),
+        ("Subsystem ID", &report.subsys_id, &profile.subsys_id),
+        ("PCI revision", &report.hardware_revision, &profile.hardware_revision),
+        ("Windows build", &report.os_build, &profile.os_build),
+    ] {
+        if let Some(required) = required {
+            checks.push(actual.as_ref().map(|actual| required.eq_ignore_ascii_case(actual)));
+            if matches!(label, "Windows build" | "PCI revision") || report.hardware_model.is_none() {
+                labels.push(format!("{label} {required}"));
+            }
         }
     }
-
-    if let (Some(ros), Some(pos)) = (&report.os_build, &profile.os_build) {
-        if ros != pos {
-            return None;
+    if let Some(model) = &report.hardware_model {
+        labels.push(model.clone());
+        if report.hardware_device_id.is_none() {
+            checks.push(None);
         }
-        specificity += 1;
+    }
+    if let Some(family) = report.os_family {
+        labels.push(family.label().to_string());
+        let actual = profile.os_build.as_deref().and_then(WindowsFamily::from_build);
+        checks.push(actual.map(|actual| actual == family));
+    }
+    if let Some(required) = report.multi_monitor {
+        labels.push(if required { "Multiple monitors" } else { "Single monitor" }.to_string());
+        checks.push(profile.multi_monitor.map(|actual| actual == required));
+    }
+    if let Some(configuration) = &report.configuration {
+        labels.push(configuration.clone());
+        checks.push(None);
     }
 
-    if specificity == 0 {
-        return None;
-    }
-
-    Some(format!(
-        "Hardware/system match ({}): {}",
-        report.category.label(),
-        report.summary
-    ))
+    let applicability = if checks.contains(&Some(false)) {
+        Applicability::OtherConfiguration
+    } else if checks.contains(&None) {
+        Applicability::CheckConfiguration
+    } else if checks.is_empty() {
+        Applicability::Unspecified
+    } else {
+        Applicability::MatchesProfile
+    };
+    (applicability, labels.join(" · "))
 }
 
 #[cfg(test)]
@@ -324,14 +336,18 @@ mod tests {
             id: id.to_string(),
             driver_version: "566.36".to_string(),
             provider: ProviderId::Nvidia,
-            hardware_vendor_id: Some("10DE".to_string()),
-            hardware_device_id: Some("2786".to_string()),
+            hardware_vendor_id: None,
+            hardware_device_id: None,
             subsys_id: None,
-            hardware_model: Some("RTX 4070".to_string()),
+            hardware_revision: None,
+            hardware_model: None,
             os_build: None,
+            os_family: None,
+            configuration: None,
             multi_monitor: None,
             source_kind: kind,
-            source_url: "https://www.nvidia.com/en-us/drivers/".to_string(),
+            source_url: format!("https://source.example/reports/{id}"),
+            published_on: None,
             report_age_days: 5,
             category,
             severity,
@@ -348,13 +364,13 @@ mod tests {
 
     #[test]
     fn small_sample_returns_insufficient_data() {
-        let reports = vec![make_report(
+        let reports = [make_report(
             "1",
-            SourceKind::VerifiedTelemetry,
-            IssueCategory::PositiveOutcome,
-            IssueSeverity::Info,
-            true,
-            "Works fine",
+            SourceKind::OfficialErrata,
+            IssueCategory::InstallFailure,
+            IssueSeverity::Low,
+            false,
+            "Installer may stall",
         )];
         let res = assess_driver(
             ProviderId::Nvidia,
@@ -365,6 +381,114 @@ mod tests {
         );
         assert_eq!(res.global.score, None);
         assert_eq!(res.recommendation, RecommendationState::InsufficientData);
+        assert_eq!(res.evidence.len(), 1);
+        assert_eq!(res.evidence[0].summary, reports[0].summary);
+        assert_eq!(res.evidence[0].source_url, reports[0].source_url);
+        assert!(!res.evidence[0].resolved);
+    }
+
+    #[test]
+    fn windows_advisory_preserves_source_and_only_warns_matching_profiles() {
+        let mut report = make_report(
+            "windows-10-installer", SourceKind::OfficialErrata, IssueCategory::InstallFailure,
+            IssueSeverity::Medium, false, "Installer may stall on Windows 10",
+        );
+        report.os_family = Some(WindowsFamily::Windows10);
+        report.published_on = Some("2026-12-01".to_string());
+
+        for (build, applicability, recommendation) in [
+            (Some("19045.1234"), Applicability::MatchesProfile, RecommendationState::UseCaution),
+            (Some("22631"), Applicability::OtherConfiguration, RecommendationState::InsufficientData),
+            (None, Applicability::CheckConfiguration, RecommendationState::InsufficientData),
+        ] {
+            let profile = HardwareProfile { os_build: build.map(str::to_string), ..HardwareProfile::default() };
+            let assessment = assess_driver(
+                report.provider, &report.driver_version, std::slice::from_ref(&report),
+                &profile, RecommendationChannel::Stable,
+            );
+            assert_eq!(assessment.recommendation, recommendation);
+            assert_eq!(assessment.global.score, None);
+            let evidence = &assessment.evidence[0];
+            assert_eq!(evidence.applicability, applicability);
+            assert_eq!(evidence.scope_label, "Windows 10");
+            assert_eq!(evidence.source_url, report.source_url);
+            assert_eq!(evidence.published_on, report.published_on);
+        }
+
+        report.configuration = Some("Example peripheral".to_string());
+        let profile = HardwareProfile { os_build: Some("19045".to_string()), ..HardwareProfile::default() };
+        let (applicability, scope) = evidence_scope(&report, &profile);
+        assert_eq!(applicability, Applicability::CheckConfiguration);
+        assert_eq!(scope, "Windows 10 · Example peripheral");
+    }
+
+    #[test]
+    fn pci_revision_is_required_when_vendor_evidence_names_it() {
+        let mut advisory = make_report(
+            "radeon-revision",
+            SourceKind::OfficialErrata,
+            IssueCategory::Other,
+            IssueSeverity::Low,
+            false,
+            "AMD advisory scoped to a verified graphics board",
+        );
+        advisory.provider = ProviderId::Amd;
+        advisory.hardware_vendor_id = Some("1002".into());
+        advisory.hardware_device_id = Some("7590".into());
+        advisory.subsys_id = Some("84051EAE".into());
+        advisory.hardware_revision = Some("DF".into());
+        let id = advisory.content_id("rpt");
+        for (revision, expected) in [
+            (Some("df"), Applicability::MatchesProfile),
+            (Some("CF"), Applicability::OtherConfiguration),
+            (None, Applicability::CheckConfiguration),
+        ] {
+            let profile = HardwareProfile {
+                vendor_id: advisory.hardware_vendor_id.clone(),
+                device_id: advisory.hardware_device_id.clone(),
+                subsys_id: advisory.subsys_id.clone(),
+                hardware_revision: revision.map(str::to_string),
+                ..HardwareProfile::default()
+            };
+            let result = assess_driver(
+                ProviderId::Amd,
+                &advisory.driver_version,
+                std::slice::from_ref(&advisory),
+                &profile,
+                RecommendationChannel::Stable,
+            );
+            assert_eq!(result.evidence[0].applicability, expected);
+        }
+        let mut other_revision = advisory.clone();
+        other_revision.hardware_revision = Some("CF".into());
+        assert_ne!(id, other_revision.content_id("rpt"));
+        assert_eq!(deduplicate_reports(&[advisory, other_revision]).len(), 2);
+    }
+
+    #[test]
+    fn advisory_volume_and_repeated_citations_do_not_earn_a_score() {
+        let mut reports = Vec::new();
+        for id in 0..25 {
+            let mut advisory = make_report(
+                &format!("advisory-{id}"), SourceKind::OfficialErrata, IssueCategory::Other,
+                IssueSeverity::Low, false, &format!("Vendor entry {id}"),
+            );
+            advisory.resolved = true;
+            reports.push(advisory);
+            let mut repeated = make_report(
+                &format!("outcome-{id}"), SourceKind::VerifiedTelemetry, IssueCategory::PositiveOutcome,
+                IssueSeverity::Info, true, &format!("Outcome {id}"),
+            );
+            repeated.source_url = format!("https://source.example/one-report#row-{id}");
+            reports.push(repeated);
+        }
+        let result = assess_driver(
+            ProviderId::Nvidia, "566.36", &reports, &HardwareProfile::default(),
+            RecommendationChannel::Stable,
+        );
+        assert_eq!(result.global.score, None);
+        assert_eq!(result.global.independent_reports, 1);
+        assert_eq!(result.evidence_total, 50);
     }
 
     #[test]
@@ -458,6 +582,7 @@ mod tests {
             vendor_id: Some("10DE".to_string()),
             device_id: Some("2786".to_string()),
             subsys_id: None,
+            hardware_revision: None,
             os_build: None,
             is_oem_system: false,
             multi_monitor: Some(true),
@@ -466,6 +591,7 @@ mod tests {
             vendor_id: Some("10DE".to_string()),
             device_id: Some("2786".to_string()),
             subsys_id: None,
+            hardware_revision: None,
             os_build: None,
             is_oem_system: false,
             multi_monitor: Some(false),

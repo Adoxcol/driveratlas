@@ -71,7 +71,7 @@ enum Commands {
     },
     /// Download a driver package from an allowlisted official URL and verify SHA-256 + Authenticode
     Download {
-        /// Provider slug (nvidia, intel, ms-catalog, dell, lenovo)
+        /// Provider slug (nvidia, intel, amd, ms-catalog, dell, lenovo)
         #[arg(long)]
         provider: String,
         /// Official HTTPS download URL
@@ -365,12 +365,13 @@ fn main() {
             let provider_id = match provider.trim().to_ascii_lowercase().as_str() {
                 "nvidia" => ProviderId::Nvidia,
                 "intel" => ProviderId::Intel,
+                "amd" => ProviderId::Amd,
                 "ms-catalog" | "microsoft" | "catalog" => ProviderId::MicrosoftCatalog,
                 "wua" => ProviderId::MicrosoftWua,
                 "dell" => ProviderId::Dell,
                 "lenovo" => ProviderId::Lenovo,
                 other => {
-                    eprintln!("Unknown provider '{other}'. Use: nvidia, intel, ms-catalog, dell, lenovo");
+                    eprintln!("Unknown provider '{other}'. Use: nvidia, intel, amd, ms-catalog, dell, lenovo");
                     std::process::exit(1);
                 }
             };
@@ -488,9 +489,10 @@ fn main() {
                         vendor_id: vid,
                         device_id: did,
                         subsys_id: sub,
+                        hardware_revision: dev.primary_parsed_hwid.as_ref().and_then(|p| p.rev.clone()),
                         os_build: Some(report.system_info.build_number.clone()),
                         is_oem_system: report.system_info.is_oem_system,
-                        multi_monitor: Some(multi_monitor),
+                        multi_monitor: multi_monitor.then_some(true),
                     },
                 };
                 let cache_key = client.reputation_cache_key(&payload);

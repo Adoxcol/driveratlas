@@ -15,7 +15,7 @@ use driveratlas_providers::intelligence_client::{
     validate_server_base_url,
 };
 use driveratlas_providers::registry::ProviderRegistry;
-use driveratlas_reputation::{HardwareProfile, ReputationAssessment};
+use driveratlas_reputation::{Applicability, EvidenceLink, HardwareProfile, IssueCategory, ReputationAssessment};
 use driveratlas_storage::{LocalStore, default_db_path};
 use driveratlas_win_hw::{
     HardwareScanner, ScanOptions, WindowsHardwareScanner, copy_text_to_clipboard,
@@ -26,6 +26,10 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::core::{PCWSTR, w};
 
 slint::include_modules!();
 
@@ -48,7 +52,7 @@ struct AppState {
     active_filter: String,
     channel: RecommendationChannel,
     intelligence_url: String,
-    multi_monitor: bool,
+    multi_monitor: Option<bool>,
     demo_mode: bool,
 }
 
@@ -61,7 +65,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let mut initial_large_text = false;
     let mut initial_channel = RecommendationChannel::Stable;
     let mut initial_intel_url = String::new();
-    let mut initial_multi_monitor = false;
+    let mut initial_multi_monitor = None;
     let mut cached_report = None;
 
     if let Ok(store) = LocalStore::open(&db_path) {
@@ -78,7 +82,7 @@ fn main() -> Result<(), slint::PlatformError> {
             initial_intel_url = url;
         }
         if let Ok(Some(mm)) = store.get_setting("multi_monitor") {
-            initial_multi_monitor = mm == "true";
+            initial_multi_monitor = mm.parse().ok();
         }
         cached_report = store.latest_scan().ok().flatten();
     }
@@ -89,7 +93,7 @@ fn main() -> Result<(), slint::PlatformError> {
     window.set_demo_mode(args.demo);
     window.set_selected_channel(initial_channel.label().into());
     window.set_intelligence_server_url(initial_intel_url.as_str().into());
-    window.set_multi_monitor_flag(initial_multi_monitor);
+    window.set_multi_monitor_flag(initial_multi_monitor.unwrap_or_default());
     if !initial_intel_url.is_empty() {
         window.set_intelligence_status_text(
             format!("Configured endpoint: {initial_intel_url}. Click 'Query Intelligence' to check reputation.").into(),
@@ -178,9 +182,9 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             let settings_changed = {
                 let mut st = state_ref.lock().unwrap();
-                let changed = st.intelligence_url != trimmed || st.multi_monitor != mm;
+                let changed = st.intelligence_url != trimmed || st.multi_monitor != Some(mm);
                 st.intelligence_url = trimmed.clone();
-                st.multi_monitor = mm;
+                st.multi_monitor = Some(mm);
                 if changed {
                     st.assessments.clear();
                 }
@@ -228,6 +232,43 @@ fn main() -> Result<(), slint::PlatformError> {
                     .and_then(comparison_to_review)
             };
             win.set_update_review(review.unwrap_or_default());
+        });
+    }
+
+    {
+        let weak = window.as_weak();
+        let state_ref = Arc::clone(&state);
+        window.on_show_intelligence_evidence(move |instance_id| {
+            let Some(win) = weak.upgrade() else { return; };
+            let state = state_ref.lock().unwrap();
+            let Some(assessment) = state.assessments.get(instance_id.as_str()) else { return; };
+            let mut relevant = Vec::new();
+            let mut resolved = Vec::new();
+            let mut other = Vec::new();
+            for item in &assessment.evidence {
+                let rows = if item.applicability == Applicability::OtherConfiguration {
+                    &mut other
+                } else if item.resolved {
+                    &mut resolved
+                } else {
+                    &mut relevant
+                };
+                rows.push(intelligence_evidence_row(item));
+            }
+            win.set_intelligence_evidence(ModelRc::from(Rc::new(VecModel::from(relevant))));
+            win.set_intelligence_resolved(ModelRc::from(Rc::new(VecModel::from(resolved))));
+            win.set_intelligence_other(ModelRc::from(Rc::new(VecModel::from(other))));
+        });
+    }
+
+    {
+        let weak = window.as_weak();
+        window.on_open_intelligence_source(move |address| {
+            if let Some(win) = weak.upgrade() {
+                if !open_intelligence_source(address.as_str()) {
+                    win.set_status_banner_text("Could not open the evidence source.".into());
+                }
+            }
         });
     }
 
@@ -569,6 +610,92 @@ fn trigger_update_check(window: DriverAtlasWindow, state: Arc<Mutex<AppState>>) 
     });
 }
 
+fn intelligence_evidence_row(item: &EvidenceLink) -> IntelligenceEvidenceRow {
+    let status = if item.resolved {
+        "Resolved issue"
+    } else if item.category == IssueCategory::PositiveOutcome {
+        "Reported outcome"
+    } else {
+        "Known issue"
+    };
+    let mut source = vec![item.source_kind.label()];
+    let url = evidence_source_url(&item.source_url);
+    source.extend(url.as_ref().and_then(url::Url::host_str));
+    source.extend(item.published_on.as_deref());
+    let scope = [item.applicability.label(), item.scope_label.as_str()]
+        .into_iter()
+        .filter(|value| !value.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    IntelligenceEvidenceRow {
+        status: status.into(),
+        summary: item.summary.as_str().into(),
+        scope: scope.into(),
+        source_label: source.join(" · ").into(),
+        source_url: url.map(|url| url.as_str().into()).unwrap_or_default(),
+    }
+}
+
+fn intelligence_evidence_summary(assessment: &ReputationAssessment) -> String {
+    let shown = assessment.evidence.len();
+    if assessment.evidence_total > shown {
+        return format!("Showing {shown} of {} entries", assessment.evidence_total);
+    }
+    let mut known = 0;
+    let mut resolved = 0;
+    let mut other = 0;
+    let mut outcomes = 0;
+    for item in &assessment.evidence {
+        if item.applicability == Applicability::OtherConfiguration {
+            other += 1;
+        } else if item.resolved {
+            resolved += 1;
+        } else if item.category == IssueCategory::PositiveOutcome {
+            outcomes += 1;
+        } else {
+            known += 1;
+        }
+    }
+    [
+        (known, "known issue", "known issues"),
+        (resolved, "resolved issue", "resolved issues"),
+        (other, "issue for another configuration", "issues for other configurations"),
+        (outcomes, "reported outcome", "reported outcomes"),
+    ]
+        .into_iter()
+        .filter(|(count, _, _)| *count > 0)
+        .map(|(count, singular, plural)| format!("{count} {}", if count == 1 { singular } else { plural }))
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+fn evidence_source_url(address: &str) -> Option<url::Url> {
+    let url = url::Url::parse(address.trim()).ok()?;
+    (url.scheme() == "https"
+        && url.host_str().is_some()
+        && url.username().is_empty()
+        && url.password().is_none())
+        .then_some(url)
+}
+
+fn open_intelligence_source(address: &str) -> bool {
+    let Some(url) = evidence_source_url(address) else {
+        return false;
+    };
+    let wide: Vec<u16> = url.as_str().encode_utf16().chain(std::iter::once(0)).collect();
+    let result = unsafe {
+        ShellExecuteW(
+            HWND::default(),
+            w!("open"),
+            PCWSTR(wide.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    result.0 as isize > 32
+}
+
 fn trigger_intelligence_query(
     window: DriverAtlasWindow,
     state: Arc<Mutex<AppState>>,
@@ -651,9 +778,10 @@ fn trigger_intelligence_query(
                             vendor_id: vid,
                             device_id: did,
                             subsys_id: sub,
+                            hardware_revision: dev.primary_parsed_hwid.as_ref().and_then(|p| p.rev.clone()),
                             os_build: Some(report.system_info.build_number.clone()),
                             is_oem_system: report.system_info.is_oem_system,
-                            multi_monitor: Some(multi_monitor),
+                            multi_monitor,
                         },
                     };
                     let cache_key = client.reputation_cache_key(&payload);
@@ -682,30 +810,21 @@ fn trigger_intelligence_query(
                     if let Some(a) = assessment_opt {
                         let score_str = a
                             .global
-                            .score
-                            .map(|s| format!("{s}/100"))
-                            .unwrap_or_else(|| "Insufficient".to_string());
+                            .dimensions
+                            .map(|scores| format!("{}/100", scores.stability))
+                            .unwrap_or_default();
                         let dims_text = match a.global.dimensions {
                             Some(d) => format!(
-                                "Stab {} · Compat {} · Perf {} · Sec {} · Sent {} ({} reports)",
-                                d.stability,
+                                "Reputation score {}/100 · Compatibility {} · Performance {} · Security {} · Sentiment {} · {} independent reports",
+                                a.global.score.unwrap_or_default(),
                                 d.compatibility,
                                 d.performance,
                                 d.security,
                                 d.sentiment,
                                 a.global.independent_reports
                             ),
-                            None => format!(
-                                "Effective samples: {:.1} (below confidence gate)",
-                                a.global.effective_sample_size
-                            ),
+                            None => "More independent outcome reports are needed for a score.".to_string(),
                         };
-                        let evidence_summary = a
-                            .evidence
-                            .first()
-                            .map(|e| format!("Top evidence ({}): {} [{}]", e.source_kind.label(), e.summary, e.source_url))
-                            .unwrap_or_default();
-
                         rows_out.push(IntelligenceRow {
                             instance_id: dev.instance_id.as_str().into(),
                             device_name: dev.display_name().into(),
@@ -716,8 +835,13 @@ fn trigger_intelligence_query(
                             personal_label: a.personal.state.label().into(),
                             personal_level: state_to_level(a.personal.state),
                             dimensions_text: dims_text.into(),
-                            reasons_text: a.personal.reasons.join(" | ").into(),
-                            evidence_summary: evidence_summary.into(),
+                            reasons_text: if a.personal.state == RecommendationState::InsufficientData {
+                                Default::default()
+                            } else {
+                                a.personal.reasons.join("\n").into()
+                            },
+                            evidence_summary: intelligence_evidence_summary(&a).into(),
+                            evidence_count: a.evidence.len() as i32,
                             source_label: if from_cache { "Local Cache" } else { "Live Server" }.into(),
                         });
                         map_out.insert(dev.instance_id.clone(), a);
@@ -729,6 +853,7 @@ fn trigger_intelligence_query(
             }
         }
 
+        rows_out.sort_by_key(|row| row.evidence_count == 0);
         let _ = slint::invoke_from_event_loop(move || {
             let Some(win) = weak.upgrade() else {
                 return;
@@ -910,14 +1035,13 @@ fn comparison_to_update_row(cmp: &VersionComparison) -> UpdateRow {
 fn comparison_to_review(comparison: &VersionComparison) -> Option<UpdateReview> {
     let candidate = comparison.update_candidate()?;
     let match_description = match (candidate.provider, candidate.match_rank) {
-        (ProviderId::Intel, _) => "Intel search used the device name. The package’s hardware IDs haven’t been confirmed.",
         (ProviderId::Nvidia, _) => "NVIDIA lists this GPU model as supported for the package.",
         (_, Some(HwidMatchRank::ExactHardwareIdWithSubsys { .. })) => "Exact hardware ID match, including the subsystem ID.",
         (_, Some(HwidMatchRank::ExactHardwareId { .. })) => "Exact match to one of this device’s hardware IDs.",
         (_, Some(HwidMatchRank::CompatibleId { .. })) => "Matches a Windows compatible ID. This is a broader match than an exact hardware ID.",
         _ => "No exact hardware ID match is available.",
     };
-    let matched_id = if candidate.provider == ProviderId::Intel { "" } else { candidate.matched_hwid.as_deref().unwrap_or("") };
+    let matched_id = candidate.matched_hwid.as_deref().unwrap_or("");
     let has_download = candidate.download_url.is_some();
     let (checksum_note, unavailable_note) = if has_download {
         let note = if candidate.expected_sha256.is_some() {
@@ -1262,6 +1386,14 @@ fn update_ram_indicator(window: &DriverAtlasWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn evidence_sources_accept_https_links_without_credentials() {
+        let release_notes = "https://vendor.example/release-notes.pdf#page=23";
+        assert_eq!(evidence_source_url(release_notes).unwrap().as_str(), release_notes);
+        assert!(evidence_source_url("file:///C:/release-notes.pdf").is_none());
+        assert!(evidence_source_url("https://user@vendor.example").is_none());
+    }
 
     #[test]
     fn download_row_reports_signature_and_checksum_separately() {

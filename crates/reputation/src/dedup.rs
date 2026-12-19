@@ -1,4 +1,4 @@
-use crate::models::{EvidenceReport, IssueCategory};
+use crate::models::EvidenceReport;
 use std::collections::HashMap;
 
 /// Normalizes summary text into a deterministic dedup fingerprint so cross-posted
@@ -19,17 +19,29 @@ pub fn normalize_fingerprint(text: &str) -> String {
         .join(" ")
 }
 
-/// Deduplicates repeated, cross-posted, and identically copied reports into
-/// independent evidence clusters while preserving total corroboration counts
-/// and retaining the highest-credibility source.
+/// Deduplicates repeated reports with the same source kind, scope, and status.
+/// Corroboration remains available for display without establishing independence.
 pub fn deduplicate_reports(reports: &[EvidenceReport]) -> Vec<EvidenceReport> {
-    let mut clusters: HashMap<(String, IssueCategory, String), EvidenceReport> = HashMap::new();
+    let mut clusters = HashMap::<_, EvidenceReport>::new();
 
     for r in reports {
         let key = (
             r.driver_version.trim().to_ascii_lowercase(),
             r.category,
             normalize_fingerprint(&r.summary),
+            r.source_kind,
+            r.resolved,
+            (
+                r.hardware_vendor_id.as_deref(),
+                r.hardware_device_id.as_deref(),
+                r.subsys_id.as_deref(),
+                r.hardware_revision.as_deref(),
+                r.hardware_model.as_deref(),
+                r.os_family,
+                r.os_build.as_deref(),
+                r.multi_monitor,
+                r.configuration.as_deref(),
+            ),
         );
 
         match clusters.get_mut(&key) {
@@ -37,15 +49,17 @@ pub fn deduplicate_reports(reports: &[EvidenceReport]) -> Vec<EvidenceReport> {
                 existing.corroboration_count = existing
                     .corroboration_count
                     .saturating_add(r.corroboration_count.max(1));
-                if r.source_kind > existing.source_kind {
-                    existing.source_kind = r.source_kind;
+                if (r.severity, std::cmp::Reverse(&r.id))
+                    > (existing.severity, std::cmp::Reverse(&existing.id))
+                {
+                    existing.id.clone_from(&r.id);
                     existing.source_url = r.source_url.clone();
+                    existing.published_on.clone_from(&r.published_on);
                 }
                 if r.severity > existing.severity {
                     existing.severity = r.severity;
                 }
                 existing.reproduced |= r.reproduced;
-                existing.resolved |= r.resolved;
                 existing.cisa_kev |= r.cisa_kev;
                 if let Some(cvss) = r.cvss_score {
                     existing.cvss_score = Some(existing.cvss_score.map_or(cvss, |c| c.max(cvss)));

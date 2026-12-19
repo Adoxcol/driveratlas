@@ -6,8 +6,8 @@ pub mod scorer;
 pub use dedup::deduplicate_reports;
 pub use extractor::{extract_signals_from_text, sanitize_untrusted_text};
 pub use models::{
-    DimensionScores, EvidenceConfidence, EvidenceLink, EvidenceReport, GlobalReputation,
+    Applicability, DimensionScores, EvidenceConfidence, EvidenceLink, EvidenceReport, GlobalReputation,
     HardwareProfile, IssueCategory, IssueSeverity, PersonalCompatibility, ReputationAssessment,
-    SourceKind,
+    SourceKind, WindowsFamily,
 };
 pub use scorer::assess_driver;

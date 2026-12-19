@@ -1,4 +1,4 @@
-use crate::{DriverVersion, HwidMatchRank, ParsedHardwareId};
+use crate::{DriverVersion, HwidMatchRank, ParsedHardwareId, match_hwid_rank};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -363,6 +363,7 @@ pub enum ProviderId {
     MicrosoftCatalog,
     Nvidia,
     Intel,
+    Amd,
     Dell,
     Lenovo,
 }
@@ -374,6 +375,7 @@ impl ProviderId {
             Self::MicrosoftCatalog => "Microsoft Update Catalog",
             Self::Nvidia => "NVIDIA",
             Self::Intel => "Intel",
+            Self::Amd => "AMD",
             Self::Dell => "Dell",
             Self::Lenovo => "Lenovo",
         }
@@ -385,6 +387,7 @@ impl ProviderId {
             Self::MicrosoftCatalog => "ms-catalog",
             Self::Nvidia => "nvidia",
             Self::Intel => "intel",
+            Self::Amd => "amd",
             Self::Dell => "dell",
             Self::Lenovo => "lenovo",
         }
@@ -474,13 +477,33 @@ pub fn evaluate_device_candidates(
 ) -> VersionComparison {
     let missing_driver = device.problem_code == Some(28)
         || (device.driver_version.is_none() && device.inf_path.is_none());
+    let allows_beta = !matches!(
+        channel,
+        RecommendationChannel::Stable | RecommendationChannel::Security
+    );
+    let matches_device = |candidate: &DriverCandidate| {
+        // An Intel search hit needs a package hardware ID that matches this device.
+        candidate.provider != ProviderId::Intel
+            || candidate.matched_hwid.as_deref().is_some_and(|id| {
+                match_hwid_rank(&device.hardware_ids, &device.compatible_ids, id)
+                    .is_some_and(|rank| candidate.match_rank == Some(rank))
+            })
+    };
+    let eligible = |candidate: &DriverCandidate| {
+        (allows_beta || candidate.release_channel != DriverReleaseChannel::Beta)
+            && matches_device(candidate)
+    };
     if device.problem_code == Some(22) || (device.has_problem && !missing_driver) {
         return VersionComparison {
             device_instance_id: device.instance_id.clone(),
             device_name: device.display_name().to_string(),
             installed_version: device.driver_version,
             recommended_candidate: None,
-            latest_candidate: candidates.iter().max_by_key(|candidate| candidate.version).cloned(),
+            latest_candidate: candidates
+                .iter()
+                .filter(|candidate| eligible(candidate))
+                .max_by_key(|candidate| candidate.version)
+                .cloned(),
             all_candidates: candidates,
             state: RecommendationState::DeviceProblem,
             reason: device.problem_description.clone()
@@ -524,35 +547,44 @@ pub fn evaluate_device_candidates(
             .then_with(|| channel_preference(b, channel).cmp(&channel_preference(a, channel)))
     });
 
-    // Latest candidate by version (respecting non-beta unless Latest channel)
+    // The latest displayed release and the suggested update use the same eligibility rules.
     let latest_candidate = candidates
         .iter()
-        .max_by(|a, b| a.version.cmp(&b.version))
+        .filter(|candidate| eligible(candidate))
+        .max_by_key(|candidate| candidate.version)
         .cloned();
 
-    // Recommended candidate filters out Beta on Stable/Security channels if a stable alternative exists
     let recommended_candidate = candidates
         .iter()
-        .filter(|c| match channel {
-            RecommendationChannel::Stable | RecommendationChannel::Security => {
-                c.release_channel != DriverReleaseChannel::Beta
-            }
-            _ => true,
-        })
+        .filter(|candidate| eligible(candidate))
         .max_by(|a, b| {
             let score_a = candidate_suitability(device, a, channel);
             let score_b = candidate_suitability(device, b, channel);
             score_a.cmp(&score_b).then_with(|| a.version.cmp(&b.version))
         })
-        .cloned()
-        .or_else(|| latest_candidate.clone());
+        .cloned();
 
     let installed_version = if missing_driver { None } else { device.driver_version };
     let (state, reason) = match (&installed_version, &recommended_candidate) {
-        (_, None) => (
-            RecommendationState::UpToDate,
-            "No applicable update candidate selected.".to_string(),
-        ),
+        (_, None) => {
+            let has_unconfirmed_intel = candidates.iter().any(|candidate| {
+                (allows_beta || candidate.release_channel != DriverReleaseChannel::Beta)
+                    && !matches_device(candidate)
+            });
+            let state = if missing_driver {
+                RecommendationState::MissingDriver
+            } else if has_unconfirmed_intel {
+                RecommendationState::CheckIncomplete
+            } else {
+                RecommendationState::UpToDate
+            };
+            let reason = if has_unconfirmed_intel {
+                "Intel search found packages, but their hardware compatibility could not be confirmed."
+            } else {
+                "Only beta packages were found. The selected channel excludes beta drivers."
+            };
+            (state, reason.into())
+        }
         (None, Some(rec)) => (
             RecommendationState::Recommended,
             format!(
@@ -755,5 +787,76 @@ mod tests {
         assert_eq!(cmp.state, RecommendationState::UpToDate);
         assert!(cmp.recommended_candidate.is_none());
         assert!(cmp.latest_candidate.is_some());
+    }
+
+    #[test]
+    fn intel_requires_package_hardware_evidence_for_a_recommendation() {
+        let mut dev = test_device(
+            DriverPackageType::GenericDch,
+            Some(DriverVersion::new(1, 0, 0, 0)),
+        );
+        let device_id = r"PCI\VEN_8086&DEV_51F0";
+        dev.hardware_ids = vec![device_id.into()];
+        let mut intel = test_candidate(
+            DriverVersion::new(2, 0, 0, 0),
+            DriverPackageType::GenericDch,
+            DriverReleaseChannel::Whql,
+        );
+        intel.provider = ProviderId::Intel;
+        intel.matched_hwid = None;
+        intel.match_rank = None;
+
+        let cmp = evaluate_device_candidates(&dev, vec![intel.clone()], RecommendationChannel::Stable);
+        assert_eq!(cmp.state, RecommendationState::CheckIncomplete);
+        assert!(cmp.update_candidate().is_none());
+        assert!(cmp.latest_candidate.is_none());
+        assert_eq!(cmp.all_candidates.len(), 1);
+
+        intel.match_rank = Some(HwidMatchRank::ExactHardwareId { hwid_index: 0 });
+        intel.matched_hwid = Some(r"PCI\VEN_8086&DEV_1234".into());
+        let cmp = evaluate_device_candidates(&dev, vec![intel.clone()], RecommendationChannel::Latest);
+        assert!(cmp.update_candidate().is_none());
+        assert!(cmp.latest_candidate.is_none());
+
+        intel.matched_hwid = Some(device_id.into());
+        let cmp = evaluate_device_candidates(&dev, vec![intel], RecommendationChannel::Stable);
+        assert_eq!(cmp.update_candidate().unwrap().provider, ProviderId::Intel);
+    }
+
+    #[test]
+    fn stable_and_security_never_fall_back_to_a_beta_package() {
+        let installed = DriverVersion::new(1, 0, 0, 0);
+        let stable = test_candidate(
+            DriverVersion::new(2, 0, 0, 0),
+            DriverPackageType::GenericDch,
+            DriverReleaseChannel::Whql,
+        );
+        let beta = test_candidate(
+            DriverVersion::new(3, 0, 0, 0),
+            DriverPackageType::GenericDch,
+            DriverReleaseChannel::Beta,
+        );
+        let dev = test_device(DriverPackageType::GenericDch, Some(installed));
+        let mut missing = test_device(DriverPackageType::Unknown, None);
+        missing.inf_path = None;
+
+        for channel in [RecommendationChannel::Stable, RecommendationChannel::Security] {
+            let cmp = evaluate_device_candidates(&dev, vec![beta.clone()], channel);
+            assert!(cmp.recommended_candidate.is_none());
+            assert!(cmp.latest_candidate.is_none());
+            assert_eq!(cmp.all_candidates.len(), 1);
+            assert!(cmp.reason.contains("excludes beta"));
+
+            let cmp = evaluate_device_candidates(&missing, vec![beta.clone()], channel);
+            assert_eq!(cmp.state, RecommendationState::MissingDriver);
+            assert!(cmp.update_candidate().is_none());
+
+            let cmp = evaluate_device_candidates(&dev, vec![stable.clone(), beta.clone()], channel);
+            assert_eq!(cmp.update_candidate().unwrap().version, stable.version);
+            assert_eq!(cmp.latest_candidate.unwrap().version, stable.version);
+        }
+
+        let cmp = evaluate_device_candidates(&dev, vec![beta], RecommendationChannel::Latest);
+        assert_eq!(cmp.update_candidate().unwrap().release_channel, DriverReleaseChannel::Beta);
     }
 }

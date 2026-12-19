@@ -164,6 +164,19 @@ async fn submit_report_handler(
         .as_deref()
         .map(|m| sanitize_untrusted_text(m, 96))
         .filter(|m| !m.is_empty());
+    report.configuration = report
+        .configuration
+        .as_deref()
+        .map(|value| sanitize_untrusted_text(value, 160))
+        .filter(|value| !value.is_empty());
+    if let Some(date) = &report.published_on {
+        let bytes = date.as_bytes();
+        if bytes.len() != 10 || bytes.iter().enumerate().any(|(index, byte)| {
+            if matches!(index, 4 | 7) { *byte != b'-' } else { !byte.is_ascii_digit() }
+        }) {
+            return Err((StatusCode::BAD_REQUEST, "published_on must use YYYY-MM-DD".to_string()));
+        }
+    }
     if report.id.trim().is_empty() {
         report.id = report.content_id("rpt");
     }
@@ -184,6 +197,9 @@ async fn ingest_text_handler(
     State(store): State<SharedStore>,
     Json(req): Json<IngestTextRequest>,
 ) -> Result<Json<IngestTextResponse>, (StatusCode, String)> {
+    if matches!(req.source_kind, SourceKind::VerifiedTelemetry | SourceKind::ReproducedBug) {
+        return Err((StatusCode::BAD_REQUEST, "verified outcomes require a curated structured report".to_string()));
+    }
     if !req.source_url.trim().starts_with("https://") {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -317,11 +333,15 @@ mod tests {
                 hardware_vendor_id: Some("10DE".to_string()),
                 hardware_device_id: Some("2786".to_string()),
                 subsys_id: None,
+                hardware_revision: None,
                 hardware_model: None,
                 os_build: None,
+                os_family: None,
+                configuration: None,
                 multi_monitor: None,
                 source_kind: SourceKind::VerifiedTelemetry,
-                source_url: "https://driveratlas.org/telemetry".to_string(),
+                source_url: format!("https://example.test/telemetry/{i}"),
+                published_on: None,
                 report_age_days: 2,
                 category: IssueCategory::PositiveOutcome,
                 severity: IssueSeverity::Info,
@@ -373,6 +393,7 @@ mod tests {
                 vendor_id: Some("10DE".to_string()),
                 device_id: Some("2786".to_string()),
                 subsys_id: None,
+                hardware_revision: None,
                 os_build: None,
                 is_oem_system: false,
                 multi_monitor: Some(true),

@@ -45,7 +45,7 @@ impl IntelligenceClient {
         // Keep legacy entries out of lookups. JSON includes every field sent to the server.
         let identity = serde_json::to_string(&(self.reputation_url().as_str(), payload))
             .expect("reputation requests contain only JSON-compatible values");
-        format!("reputation:v2:{identity}")
+        format!("reputation:v3:{identity}")
     }
 
     pub fn query_reputation(
@@ -125,6 +125,8 @@ pub fn infer_device_provider_id(
         ProviderId::Nvidia
     } else if prov.contains("intel") || vid == "8086" {
         ProviderId::Intel
+    } else if vid == "1002" || prov.contains("advanced micro devices") || prov == "amd" {
+        ProviderId::Amd
     } else if prov.contains("dell") {
         ProviderId::Dell
     } else if prov.contains("lenovo") {
@@ -137,6 +139,23 @@ pub fn infer_device_provider_id(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn amd_graphics_uses_amd_reputation_provider_and_installed_version() {
+        assert_eq!(
+            infer_device_provider_id(Some("Advanced Micro Devices, Inc."), Some("1002")),
+            ProviderId::Amd
+        );
+        assert_eq!(
+            infer_device_provider_id(None, Some("1002")),
+            ProviderId::Amd
+        );
+        let version: driveratlas_core::DriverVersion = "32.0.31035.1003".parse().unwrap();
+        assert_eq!(
+            version.vendor_display(Some("1002")).unwrap_or_else(|| version.to_string()),
+            "32.0.31035.1003"
+        );
+    }
 
     #[test]
     fn cached_assessments_are_scoped_to_the_endpoint_and_request() {

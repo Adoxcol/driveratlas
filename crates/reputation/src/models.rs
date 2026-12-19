@@ -11,6 +11,10 @@ pub enum SourceKind {
 }
 
 impl SourceKind {
+    pub(crate) fn is_stability_evidence(self) -> bool {
+        matches!(self, Self::VerifiedTelemetry | Self::ReproducedBug)
+    }
+
     pub fn credibility_weight(self) -> f32 {
         match self {
             Self::OfficialErrata => 1.0,
@@ -104,11 +108,19 @@ pub struct EvidenceReport {
     pub hardware_vendor_id: Option<String>,
     pub hardware_device_id: Option<String>,
     pub subsys_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hardware_revision: Option<String>,
     pub hardware_model: Option<String>,
     pub os_build: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub os_family: Option<WindowsFamily>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub configuration: Option<String>,
     pub multi_monitor: Option<bool>,
     pub source_kind: SourceKind,
     pub source_url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_on: Option<String>,
     pub report_age_days: u32,
     pub category: IssueCategory,
     pub severity: IssueSeverity,
@@ -143,15 +155,72 @@ impl EvidenceReport {
             self.hardware_model.as_deref(),
             self.os_build.as_deref(),
         ];
-        for field in fields {
+        let additional_scope = [
+            self.os_family.map(WindowsFamily::label),
+            self.configuration.as_deref(),
+            self.multi_monitor.map(|enabled| if enabled { "true" } else { "false" }),
+        ];
+        let additional_scope = if additional_scope.iter().any(Option::is_some) {
+            additional_scope.as_slice()
+        } else {
+            &[]
+        };
+        for field in fields.into_iter().chain(additional_scope.iter().copied()) {
             // Length-prefix each field so adjacent values cannot shift into one another.
             let bytes = field.unwrap_or_default().as_bytes();
             hasher.update((bytes.len() as u64).to_le_bytes());
             hasher.update(bytes);
         }
+        if let Some(revision) = &self.hardware_revision {
+            hasher.update(b"hardware_revision");
+            hasher.update(revision.to_ascii_uppercase().as_bytes());
+        }
         let digest = hasher.finalize();
         let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
         format!("{prefix}-{}-{hex}", self.provider.slug())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum WindowsFamily {
+    Windows10,
+    Windows11,
+}
+
+impl WindowsFamily {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Windows10 => "Windows 10",
+            Self::Windows11 => "Windows 11",
+        }
+    }
+
+    pub(crate) fn from_build(build: &str) -> Option<Self> {
+        match build.trim().split('.').next()?.parse::<u32>().ok()? {
+            10240..=21999 => Some(Self::Windows10),
+            22000.. => Some(Self::Windows11),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Applicability {
+    #[default]
+    Unspecified,
+    MatchesProfile,
+    CheckConfiguration,
+    OtherConfiguration,
+}
+
+impl Applicability {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Unspecified => "",
+            Self::MatchesProfile => "Applies to this PC",
+            Self::CheckConfiguration => "Check applicability",
+            Self::OtherConfiguration => "Other configuration",
+        }
     }
 }
 
@@ -190,15 +259,24 @@ pub struct EvidenceLink {
     pub severity: IssueSeverity,
     pub source_kind: SourceKind,
     pub source_url: String,
+    #[serde(default)]
+    pub published_on: Option<String>,
+    #[serde(default)]
+    pub applicability: Applicability,
+    #[serde(default)]
+    pub scope_label: String,
     pub resolved: bool,
     pub corroboration_count: u32,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct HardwareProfile {
     pub vendor_id: Option<String>,
     pub device_id: Option<String>,
     pub subsys_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hardware_revision: Option<String>,
     pub os_build: Option<String>,
     pub is_oem_system: bool,
     pub multi_monitor: Option<bool>,
@@ -229,4 +307,6 @@ pub struct ReputationAssessment {
     pub global: GlobalReputation,
     pub personal: PersonalCompatibility,
     pub evidence: Vec<EvidenceLink>,
+    #[serde(default)]
+    pub evidence_total: usize,
 }
