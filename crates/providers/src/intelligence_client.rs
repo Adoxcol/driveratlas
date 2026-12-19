@@ -127,6 +127,8 @@ pub fn infer_device_provider_id(
         ProviderId::Intel
     } else if vid == "1002" || prov.contains("advanced micro devices") || prov == "amd" {
         ProviderId::Amd
+    } else if prov.contains("realtek") || matches!(vid.as_str(), "10EC" | "0BDA") {
+        ProviderId::Realtek
     } else if prov.contains("dell") {
         ProviderId::Dell
     } else if prov.contains("lenovo") {
@@ -155,6 +157,13 @@ mod tests {
             version.vendor_display(Some("1002")).unwrap_or_else(|| version.to_string()),
             "32.0.31035.1003"
         );
+    }
+
+    #[test]
+    fn realtek_reputation_supports_pci_and_usb_adapters() {
+        assert_eq!(infer_device_provider_id(None, Some("10EC")), ProviderId::Realtek);
+        assert_eq!(infer_device_provider_id(None, Some("0BDA")), ProviderId::Realtek);
+        assert_eq!(infer_device_provider_id(Some("Realtek Semiconductor Corp."), None), ProviderId::Realtek);
     }
 
     #[test]

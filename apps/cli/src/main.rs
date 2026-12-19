@@ -71,7 +71,7 @@ enum Commands {
     },
     /// Download a driver package from an allowlisted official URL and verify SHA-256 + Authenticode
     Download {
-        /// Provider slug (nvidia, intel, amd, ms-catalog, dell, lenovo)
+        /// Provider slug (nvidia, intel, amd, realtek, ms-catalog, dell, lenovo)
         #[arg(long)]
         provider: String,
         /// Official HTTPS download URL
@@ -366,12 +366,13 @@ fn main() {
                 "nvidia" => ProviderId::Nvidia,
                 "intel" => ProviderId::Intel,
                 "amd" => ProviderId::Amd,
+                "realtek" => ProviderId::Realtek,
                 "ms-catalog" | "microsoft" | "catalog" => ProviderId::MicrosoftCatalog,
                 "wua" => ProviderId::MicrosoftWua,
                 "dell" => ProviderId::Dell,
                 "lenovo" => ProviderId::Lenovo,
                 other => {
-                    eprintln!("Unknown provider '{other}'. Use: nvidia, intel, amd, ms-catalog, dell, lenovo");
+                    eprintln!("Unknown provider '{other}'. Use: nvidia, intel, amd, realtek, ms-catalog, dell, lenovo");
                     std::process::exit(1);
                 }
             };

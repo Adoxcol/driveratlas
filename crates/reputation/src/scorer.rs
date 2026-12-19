@@ -277,12 +277,12 @@ fn evidence_scope(report: &EvidenceReport, profile: &HardwareProfile) -> (Applic
         ("Vendor ID", &report.hardware_vendor_id, &profile.vendor_id),
         ("Device ID", &report.hardware_device_id, &profile.device_id),
         ("Subsystem ID", &report.subsys_id, &profile.subsys_id),
-        ("PCI revision", &report.hardware_revision, &profile.hardware_revision),
+        ("Hardware revision", &report.hardware_revision, &profile.hardware_revision),
         ("Windows build", &report.os_build, &profile.os_build),
     ] {
         if let Some(required) = required {
             checks.push(actual.as_ref().map(|actual| required.eq_ignore_ascii_case(actual)));
-            if matches!(label, "Windows build" | "PCI revision") || report.hardware_model.is_none() {
+            if matches!(label, "Windows build" | "Hardware revision") || report.hardware_model.is_none() {
                 labels.push(format!("{label} {required}"));
             }
         }

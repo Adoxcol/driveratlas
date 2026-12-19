@@ -75,6 +75,7 @@ fn allowed_domains_for(provider: ProviderId) -> &'static [&'static str] {
         ],
         ProviderId::Intel => &["downloadmirror.intel.com", "intel.com"],
         ProviderId::Amd => &["amd.com"],
+        ProviderId::Realtek => &["realtek.com"],
         ProviderId::Dell => &["dl.dell.com", "downloads.dell.com", "dell.com"],
         ProviderId::Lenovo => &["download.lenovo.com", "lenovo.com"],
     }

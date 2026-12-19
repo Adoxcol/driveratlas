@@ -364,6 +364,7 @@ pub enum ProviderId {
     Nvidia,
     Intel,
     Amd,
+    Realtek,
     Dell,
     Lenovo,
 }
@@ -376,6 +377,7 @@ impl ProviderId {
             Self::Nvidia => "NVIDIA",
             Self::Intel => "Intel",
             Self::Amd => "AMD",
+            Self::Realtek => "Realtek",
             Self::Dell => "Dell",
             Self::Lenovo => "Lenovo",
         }
@@ -388,6 +390,7 @@ impl ProviderId {
             Self::Nvidia => "nvidia",
             Self::Intel => "intel",
             Self::Amd => "amd",
+            Self::Realtek => "realtek",
             Self::Dell => "dell",
             Self::Lenovo => "lenovo",
         }
