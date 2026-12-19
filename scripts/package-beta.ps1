@@ -1,5 +1,9 @@
 [CmdletBinding()]
-param([switch]$SkipBuild)
+param(
+    [switch]$SkipBuild,
+    [string]$SigningThumbprint,
+    [uri]$TimestampServer
+)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -7,6 +11,14 @@ Push-Location $root
 try {
     if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
         throw 'This packaging command targets Windows x64.'
+    }
+    if ($SigningThumbprint) {
+        $certificate = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert |
+            Where-Object Thumbprint -eq $SigningThumbprint | Select-Object -First 1
+        if (!$certificate -or !$certificate.HasPrivateKey) { throw 'Code-signing certificate with private key was not found.' }
+        if (!$TimestampServer -or $TimestampServer.Scheme -ne 'https' -or $TimestampServer.UserInfo) {
+            throw 'A trusted HTTPS timestamp service is required for signing.'
+        }
     }
     if (!$SkipBuild) {
         cargo build --locked --release -p driveratlas-desktop -p driveratlas-cli
@@ -23,10 +35,20 @@ try {
         @{ source = 'target/release/driveratlas-desktop.exe'; name = 'driveratlas-desktop.exe' },
         @{ source = 'target/release/driveratlas.exe'; name = 'driveratlas.exe' },
         @{ source = 'LICENSE'; name = 'LICENSE' },
-        @{ source = 'BETA.md'; name = 'BETA.md' }
+        @{ source = 'BETA.md'; name = 'BETA.md' },
+        @{ source = 'scripts/check-update.ps1'; name = 'check-update.ps1' }
     )
     foreach ($file in $files) {
         Copy-Item -LiteralPath $file.source -Destination (Join-Path $stage $file.name) -Force
+    }
+    if ($SigningThumbprint) {
+        foreach ($name in @('driveratlas-desktop.exe','driveratlas.exe','check-update.ps1')) {
+            $signature = Set-AuthenticodeSignature -FilePath (Join-Path $stage $name) -Certificate $certificate `
+                -TimestampServer $TimestampServer.AbsoluteUri -HashAlgorithm SHA256
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $certificate.Thumbprint) {
+                throw "Authenticode verification failed after signing $name."
+            }
+        }
     }
     $hashes = foreach ($file in $files) {
         $hash = Get-FileHash -LiteralPath (Join-Path $stage $file.name) -Algorithm SHA256
