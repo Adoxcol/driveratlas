@@ -150,8 +150,11 @@ def monitor(source, work):
     drafts = candidates(lines, provider, url)
     if not drafts:
         raise ValueError("No recognizable advisory excerpts; review document format")
+    content_digest = hashlib.sha256(json.dumps(drafts, sort_keys=True).encode()).hexdigest()
+    if previous.exists() and json.loads(previous.read_text(encoding="utf-8")).get("content_sha256") == content_digest:
+        return "unchanged advisory content"
     snapshot = {"sha256": digest, "url": url, "checked_at": datetime.now(timezone.utc).isoformat(),
-                "drafts": drafts}
+                "content_sha256": content_digest, "drafts": drafts}
     save_json(base / f"{digest}.json", snapshot)
     save_json(previous, snapshot)
     return f"{len(drafts)} candidate excerpts"

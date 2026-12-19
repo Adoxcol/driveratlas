@@ -68,6 +68,17 @@ python data/intelligence/monitor.py --interval-minutes 1440
 
 Candidate excerpts need review before publication. The monitor has no write credential and does not infer installed driver versions, hardware compatibility, or stability scores.
 
+The local review queue keeps candidate decisions and verification notes in `work/reviews/`. Inspect a candidate, prepare a structured report using the verified installed version and hardware identifiers, and record the independent package/source verification. Rejected candidates stay out of the approved export. The exported manifest can be validated or imported through the existing curator-only importer.
+
+```powershell
+python data/intelligence/review.py list
+python data/intelligence/review.py show <candidate-id>
+python data/intelligence/review.py approve <candidate-id> --report reviewed.json --verification "Verified against the signed vendor INF and release notes"
+python data/intelligence/review.py reject <candidate-id> --reason "Outside verified scope"
+python data/intelligence/review.py export --output data/intelligence/work/approved.json
+./data/intelligence/import-advisories.ps1 -Manifest data/intelligence/work/approved.json
+```
+
 `driveratlas check --json` returns an object with `comparisons` and `warnings`. A device reports `CheckIncomplete` when an update source fails or is skipped and the available results cannot establish that the driver is up to date. An explicit `--offline` check uses only the local Windows Update Agent cache.
 
 Offline reputation uses only assessments saved for the same server and complete request, including the hardware profile. Older cache entries without this information are ignored.

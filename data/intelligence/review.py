@@ -1,0 +1,112 @@
+"""Review extracted vendor excerpts and export only approved structured advisories."""
+import argparse
+import json
+import re
+from datetime import date, datetime, timezone
+from pathlib import Path
+from urllib.parse import urldefrag
+
+from monitor import ROOT, allowed, save_json
+
+
+def load_drafts(work):
+    drafts = {}
+    for path in sorted(work.glob("*/*.json")):
+        if path.name == "latest.json" or len(path.stem) != 64:
+            continue
+        snapshot = json.loads(path.read_text(encoding="utf-8"))
+        for draft in snapshot["drafts"]:
+            drafts[draft["id"]] = draft
+    return drafts
+
+
+def decisions(work):
+    return {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (work / "reviews").glob("*.json")}
+
+
+def validate_report(draft, report):
+    if report.get("provider") != draft["provider"] or report.get("source_kind") != "OfficialErrata":
+        raise ValueError("Provider and official source classification must match the candidate")
+    if not allowed(report.get("source_url", ""), draft["provider"]) or urldefrag(report["source_url"])[0] != urldefrag(draft["url"])[0]:
+        raise ValueError("Report must cite the candidate's official document")
+    pattern = r"\d+\.\d+" if draft["provider"] == "Nvidia" else r"\d+\.\d+\.\d+\.\d+"
+    if not re.fullmatch(pattern, report.get("driver_version", "")):
+        raise ValueError("A verified installed driver version is required")
+    if type(report.get("resolved")) is not bool or (draft["section"] in {"open", "fixed"} and report["resolved"] != (draft["section"] == "fixed")):
+        raise ValueError("Resolved status must match the documented issue section")
+    if not report.get("summary", "").strip() or len(report["summary"]) > 280:
+        raise ValueError("Enter a concise, reviewed issue summary")
+    if report.get("severity") not in {"Info", "Low", "Medium", "High", "Critical"}:
+        raise ValueError("Select a recognized severity")
+    if not report.get("category"):
+        raise ValueError("Select an issue category")
+    if date.fromisoformat(report["published_on"]) > date.today():
+        raise ValueError("Publication date cannot be in the future")
+    if draft["provider"] != "Nvidia" and not (report.get("hardware_vendor_id") and report.get("hardware_device_id")):
+        raise ValueError("Record the verified vendor and device IDs")
+    report = dict(report)
+    report.setdefault("cisa_kev", False)
+    report.update(id=f"curated-{draft['id']}", reproduced=False, is_positive_outcome=False,
+                  corroboration_count=1)
+    return report
+
+
+def record_decision(work, draft, status, reason, report=None):
+    if not reason.strip():
+        raise ValueError("Document the verification or rejection reason")
+    path = work / "reviews" / f"{draft['id']}.json"
+    if path.exists():
+        raise ValueError("This candidate already has a recorded decision")
+    saved = {"status": status, "reason": reason, "reviewed_at": datetime.now(timezone.utc).isoformat(),
+             "candidate": draft}
+    if status == "approved":
+        saved["report"] = validate_report(draft, report)
+    save_json(path, saved)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--work", type=Path, default=ROOT / "work")
+    sub = parser.add_subparsers(dest="command", required=True)
+    listing = sub.add_parser("list")
+    listing.add_argument("--all", action="store_true")
+    show = sub.add_parser("show")
+    show.add_argument("id")
+    approve = sub.add_parser("approve")
+    approve.add_argument("id")
+    approve.add_argument("--report", required=True, type=Path)
+    approve.add_argument("--verification", required=True)
+    reject = sub.add_parser("reject")
+    reject.add_argument("id")
+    reject.add_argument("--reason", required=True)
+    export = sub.add_parser("export")
+    export.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    drafts = load_drafts(args.work)
+    reviewed = decisions(args.work)
+    try:
+        if args.command == "list":
+            for identifier, draft in sorted(drafts.items()):
+                status = reviewed.get(identifier, {}).get("status", "pending")
+                if args.all or status == "pending":
+                    print(f"{identifier}  {status:8}  {draft['provider']}  {draft['section']}  {draft['excerpt'][:100]}")
+        elif args.command == "export":
+            approved = [item["report"] for item in reviewed.values() if item["status"] == "approved"]
+            save_json(args.output, sorted(approved, key=lambda item: item["id"]))
+            print(f"Exported {len(approved)} approved advisories")
+        elif args.command == "show":
+            print(json.dumps(reviewed.get(args.id, drafts[args.id]), indent=2, ensure_ascii=False))
+        elif args.command == "approve":
+            draft = drafts[args.id]
+            report = json.loads(args.report.read_text(encoding="utf-8"))
+            record_decision(args.work, draft, "approved", args.verification, report)
+            print(f"Approved {args.id}")
+        else:
+            record_decision(args.work, drafts[args.id], "rejected", args.reason)
+            print(f"Rejected {args.id}")
+    except (KeyError, ValueError, OSError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()
