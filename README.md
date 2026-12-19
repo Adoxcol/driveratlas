@@ -106,6 +106,10 @@ To preview mock intelligence/recommendation UI states during development:
 cargo run -p driveratlas-desktop -- --demo
 ```
 
+## Windows beta package
+
+Run `./scripts/package-beta.ps1` on Windows x64 to build the portable desktop and CLI archive and SHA-256 manifests in `dist/`. The manual Windows beta workflow also builds a downloadable artifact from a selected repository revision. See [BETA.md](BETA.md) for the tester guide and release verification procedure.
+
 ## License
 
 GNU General Public License v3.0 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE).

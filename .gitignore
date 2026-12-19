@@ -1,4 +1,5 @@
 /target
+/dist/
 /data/intelligence/work/
 __pycache__/
 **/*.rs.bk
