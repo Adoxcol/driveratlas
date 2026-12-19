@@ -197,10 +197,10 @@ export component DriverAtlasWindow inherits Window {
     in-out property <[IntelligenceEvidenceRow]> intelligence-evidence: [];
     in-out property <[IntelligenceEvidenceRow]> intelligence-resolved: [];
     in-out property <[IntelligenceEvidenceRow]> intelligence-other: [];
-    private property <string> intelligence-evidence-title;
+    in-out property <string> intelligence-evidence-title;
     private property <string> intelligence-score-details;
-    private property <string> feedback-device;
-    private property <string> feedback-title;
+    in-out property <string> feedback-device;
+    in-out property <string> feedback-title;
     private property <string> feedback-outcome: "Working normally";
     in-out property <string> feedback-preview;
     in-out property <string> feedback-status;
@@ -1058,7 +1058,7 @@ export component DriverAtlasWindow inherits Window {
                                 selected(value) => { root.prepare-feedback(root.feedback-device, value); }
                             }
                             Text { text: "Review the information that will be sent. Your report is voluntary and will be reviewed before it can inform a score."; wrap: word-wrap; color: Theme.on-surface-variant; font-size: Theme.font-body; }
-                            if root.feedback-preview != "" : Text { text: root.feedback-preview; wrap: word-wrap; color: Theme.on-surface; font-size: Theme.font-caption; }
+                            if root.feedback-preview != "" : Text { text: root.feedback-preview; wrap: word-wrap; color: Theme.on-surface; font-size: Theme.font-caption; vertical-alignment: top; }
                             if root.feedback-status != "" : Text { text: root.feedback-status; wrap: word-wrap; color: Theme.on-surface; font-size: Theme.font-body; }
                             HorizontalLayout {
                                 alignment: start;

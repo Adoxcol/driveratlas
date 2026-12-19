@@ -303,8 +303,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 Some((report.scan_id.clone(), state.intelligence_url.clone(), submission))
             })();
             if let Some((scan, url, submission)) = prepared {
-                let preview = serde_json::to_string_pretty(&submission).unwrap_or_default();
-                win.set_feedback_preview(format!("Destination: {url}\n{preview}").into());
+                win.set_feedback_preview(feedback_preview_text(&url, &submission).into());
                 win.set_feedback_status("".into());
                 *pending.lock().unwrap() = Some((scan, url, submission));
             } else {
@@ -315,10 +314,11 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let weak = window.as_weak();
         let state_ref = Arc::clone(&state);
+        let pending = Arc::clone(&pending_feedback);
         window.on_submit_feedback(move || {
             let Some(win) = weak.upgrade() else { return; };
             if win.get_feedback_sending() || win.get_scanning() { return; }
-            let Some((scan, url, submission)) = pending_feedback.lock().unwrap().take() else { return; };
+            let Some((scan, url, submission)) = pending.lock().unwrap().take() else { return; };
             let state = state_ref.lock().unwrap();
             if state.latest_report.as_ref().map(|report| &report.scan_id) != Some(&scan) || state.intelligence_url != url {
                 win.set_feedback_preview("".into());
@@ -328,16 +328,23 @@ fn main() -> Result<(), slint::PlatformError> {
             drop(state);
             win.set_feedback_sending(true);
             let weak = weak.clone();
+            let pending = Arc::clone(&pending);
             std::thread::spawn(move || {
                 let result = IntelligenceClient::new(&url).and_then(|client| client.submit_feedback(&submission));
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(win) = weak.upgrade() {
                         win.set_feedback_sending(false);
-                        win.set_feedback_preview("".into());
-                        win.set_feedback_status(match result {
-                            Ok(()) => "Feedback received for review. Thank you.".into(),
-                            Err(_) => "Feedback was not accepted by this server. Select an outcome to prepare it again.".into(),
-                        });
+                        match result {
+                            Ok(()) => {
+                                win.set_feedback_preview("".into());
+                                win.set_feedback_status("Feedback received for review. Thank you.".into());
+                            }
+                            Err(_) if !win.get_feedback_preview().is_empty() => {
+                                *pending.lock().unwrap() = Some((scan, url, submission));
+                                win.set_feedback_status("Feedback was not accepted. You can retry or change your selection.".into());
+                            }
+                            Err(_) => {}
+                        }
                     }
                 });
             });
@@ -564,6 +571,23 @@ fn main() -> Result<(), slint::PlatformError> {
     trigger_background_scan(window.clone_strong(), Arc::clone(&state), db_path);
 
     window.run()
+}
+
+fn feedback_preview_text(url: &str, submission: &FeedbackSubmission) -> String {
+    let outcome = match submission.outcome {
+        FeedbackOutcome::WorkingNormally => "Working normally",
+        FeedbackOutcome::HavingIssues => "Having issues",
+        FeedbackOutcome::RolledBack => "Rolled back",
+        FeedbackOutcome::NotTested => "Not tested yet",
+    };
+    let rollback = submission.rollback_to.as_deref().unwrap_or("None");
+    format!(
+        "Destination: {url}\nDriver: {} {} · Outcome: {outcome}\nHardware: vendor {} · device {} · subsystem {} · revision {}\nWindows build: {} · Rollback target: {rollback}\nRandom contributor ID: {}",
+        submission.provider.label(), submission.driver_version, submission.vendor_id,
+        submission.device_id, submission.subsys_id.as_deref().unwrap_or("Unknown"),
+        submission.hardware_revision.as_deref().unwrap_or("Unknown"), submission.os_build,
+        submission.contributor_id,
+    )
 }
 
 fn trigger_background_scan(
@@ -1464,6 +1488,102 @@ fn update_ram_indicator(window: &DriverAtlasWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_layout_renders_at_multiple_sizes_and_scale_factors() {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        use slint::platform::{Platform, PlatformError, WindowAdapter, WindowEvent};
+        struct SnapshotPlatform(Rc<MinimalSoftwareWindow>);
+        impl Platform for SnapshotPlatform {
+            fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
+                Ok(self.0.clone())
+            }
+        }
+        let adapter = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(SnapshotPlatform(adapter.clone()))).unwrap();
+        let ui = DriverAtlasWindow::new().unwrap();
+        ui.show().unwrap();
+        let target = std::env::var_os("DRIVERATLAS_QA_DIR").map(std::path::PathBuf::from);
+        if let Some(path) = &target { std::fs::create_dir_all(path).unwrap(); }
+        ui.set_last_scan_summary("Last scan: QA fixture".into());
+        ui.set_os_summary("Windows 11 · Build 26300".into());
+        ui.set_hardware_summary("QA hardware fixture".into());
+        ui.set_total_devices(2);
+        ui.set_healthy_devices(1);
+        ui.set_issue_devices(1);
+        let device = DeviceRow { instance_id: "qa-device".into(), name: "AMD Radeon RX 7900 XTX".into(),
+            installed_version: "32.0.32031.5009".into(), class_label: "Display / GPU".into(),
+            status_label: "Detected".into(), ..Default::default() };
+        ui.set_overview_devices(ModelRc::from(Rc::new(VecModel::from(vec![device.clone()]))));
+        ui.set_devices(ModelRc::from(Rc::new(VecModel::from(vec![device.clone()]))));
+        ui.set_current_device(device);
+        ui.set_filtered_count(1);
+        ui.set_update_check_summary("Update source unavailable. Try again.".into());
+        ui.set_downloads(ModelRc::from(Rc::new(VecModel::from(vec![DownloadRow {
+            title: "QA sample driver".into(), status_label: "Checksum mismatch".into(),
+            status_level: 2, sha256_status: "Verification failed".into(), ..Default::default()
+        }]))));
+        for (width, height, scale, dark, large) in [
+            (1030, 680, 1.0, false, true),
+            (1440, 900, 1.25, true, true),
+            (1920, 1080, 1.5, false, false),
+        ] {
+            ui.window().dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: scale });
+            adapter.set_size(slint::LogicalSize::new(width as f32 / scale, height as f32 / scale));
+            ui.set_dark_mode(dark);
+            ui.set_large_text(large);
+            slint::platform::update_timers_and_animations();
+            for tab in [0, 1, 2, 4, 5, 6, 7] {
+                ui.set_active_tab(tab);
+                render_qa_snapshot(&adapter, width, height, target.as_deref(), &format!("{width}-tab-{tab}"));
+            }
+            ui.set_active_tab(3);
+            ui.set_intelligence_server_url("https://example.invalid".into());
+            for (screen, status) in [("empty", "Ready to query"), ("error", "Server unavailable. Retry the request.")] {
+                ui.set_intelligence_status_text(status.into());
+                ui.set_intelligence_rows(ModelRc::default());
+                render_qa_snapshot(&adapter, width, height, target.as_deref(), &format!("{width}-{screen}"));
+            }
+            ui.set_intelligence_rows(ModelRc::from(Rc::new(VecModel::from(vec![IntelligenceRow {
+                instance_id: "qa-device".into(),
+                device_name: "AMD Radeon RX 7900 XTX".into(),
+                driver_version: "32.0.32031.5009".into(),
+                provider_label: "AMD".into(),
+                personal_label: "Insufficient data".into(),
+                evidence_count: 1,
+                evidence_summary: "1 community report".into(),
+                ..Default::default()
+            }]))));
+            slint::platform::update_timers_and_animations();
+            ui.set_feedback_device("qa-device".into());
+            ui.set_feedback_title("AMD Radeon RX 7900 XTX · 32.0.32031.5009".into());
+            ui.set_feedback_preview(feedback_preview_text("https://example.invalid", &FeedbackSubmission {
+                contributor_id: "0123456789abcdef0123456789abcdef".into(), provider: ProviderId::Amd,
+                driver_version: "32.0.32031.5009".into(), vendor_id: "1002".into(), device_id: "744C".into(),
+                subsys_id: Some("05061043".into()), hardware_revision: Some("C8".into()), os_build: "26300".into(),
+                outcome: FeedbackOutcome::WorkingNormally, rollback_to: None,
+            }).into());
+            ui.set_feedback_status("Feedback was not accepted. You can retry or change your selection.".into());
+            render_qa_snapshot(&adapter, width, height, target.as_deref(), &format!("{width}-feedback"));
+            ui.set_feedback_device("".into());
+        }
+    }
+
+    fn render_qa_snapshot(
+        adapter: &slint::platform::software_renderer::MinimalSoftwareWindow,
+        width: u32, height: u32, target: Option<&std::path::Path>, name: &str,
+    ) {
+        use slint::platform::WindowAdapter;
+        adapter.request_redraw();
+        let mut pixels = vec![slint::Rgb8Pixel::default(); (width * height) as usize];
+        assert!(adapter.draw_if_needed(|renderer| { renderer.render(&mut pixels, width as usize); }));
+        assert!(pixels.iter().any(|pixel| *pixel != pixels[0]), "Expected rendered UI content");
+        if let Some(folder) = target {
+            let mut bytes = format!("P6\n{width} {height}\n255\n").into_bytes();
+            for pixel in pixels { bytes.extend_from_slice(&[pixel.r, pixel.g, pixel.b]); }
+            std::fs::write(folder.join(format!("{name}.ppm")), bytes).unwrap();
+        }
+    }
 
     #[test]
     fn evidence_sources_accept_https_links_without_credentials() {
