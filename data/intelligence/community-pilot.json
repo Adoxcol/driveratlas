@@ -1,0 +1,43 @@
+[
+  {
+    "id": "curated-9166fdd3148f19e7d187c907",
+    "provider": "Amd",
+    "driver_version": "32.0.32031.5009",
+    "hardware_vendor_id": "1002",
+    "hardware_model": "AMD Radeon RX 7900 XTX (reported)",
+    "os_family": "Windows11",
+    "os_build": "26300",
+    "configuration": "Godot 4.8, Vulkan Forward+, SDFGI enabled",
+    "published_on": "2026-12-19",
+    "source_kind": "ForumReport",
+    "source_url": "https://github.com/godotengine/godot/issues/126699",
+    "category": "GamingCrash",
+    "severity": "Medium",
+    "is_positive_outcome": false,
+    "reproduced": false,
+    "resolved": false,
+    "corroboration_count": 1,
+    "summary": "A Godot user reports Vulkan device loss and GPU resets with SDFGI enabled on an RX 7900 XTX; switching off SDFGI or using D3D12 avoided it in their tests. Driver causation is unconfirmed.",
+    "cisa_kev": false
+  },
+  {
+    "id": "curated-7aaa7c7d24d926a528d6bd7b",
+    "provider": "Nvidia",
+    "driver_version": "576.40",
+    "hardware_vendor_id": "10DE",
+    "hardware_model": "NVIDIA GeForce RTX 5070 Ti (reported)",
+    "os_family": "Windows11",
+    "configuration": "OBS Studio capture with DLSS Frame Generation",
+    "published_on": "2026-04-19",
+    "source_kind": "ForumReport",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/13337",
+    "category": "Other",
+    "severity": "Low",
+    "is_positive_outcome": false,
+    "reproduced": false,
+    "resolved": false,
+    "corroboration_count": 1,
+    "summary": "An OBS user with an RTX 5070 Ti reports that captured video omits DLSS-generated frames; downgrading to 576.40 did not resolve the symptom. The cause remains unconfirmed.",
+    "cisa_kev": false
+  }
+]

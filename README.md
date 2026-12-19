@@ -78,6 +78,17 @@ docker run -d --name driveratlas-monitor --restart unless-stopped --user "$(id -
 
 Point `review.py --work` at that mounted directory to inspect candidates.
 
+### Existing community driver reports
+
+`community_monitor.py` searches configured public GitHub issue trackers through the GitHub API, including OBS Studio, Godot and DirectX Graphics Samples. It keeps links, issue titles and explicitly mentioned version hints for review. Raw issue bodies, usernames and linked attachments are excluded from stored drafts. Each issue has a stable candidate ID and can be updated on a later poll. Search limits and access-denied responses stop the current pass. The collector does not treat a closed issue as evidence that a driver was fixed.
+
+```powershell
+python data/intelligence/community_monitor.py
+python data/intelligence/review.py list
+```
+
+Community reports can be approved only as `ForumReport`, with a reported model, installed driver version and scenario checked against the original issue. The desktop displays these as community reports, and the reputation engine excludes them from automated warnings and stability scoring. Different release naming schemes need manual version verification. Additional supported public feeds can be connected after checking their published access rules. Reddit collection requires approved access under its [Responsible Builder Policy](https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy).
+
 The local review queue keeps candidate decisions and verification notes in `work/reviews/`. Inspect a candidate, prepare a structured report using the verified installed version and hardware identifiers, and record the independent package/source verification. Rejected candidates stay out of the approved export. The exported manifest can be validated or imported through the existing curator-only importer.
 
 ```powershell

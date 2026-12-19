@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urldefrag
 
 from monitor import ROOT, allowed, save_json
+from community_monitor import issue_url_allowed
 
 
 def load_drafts(work):
@@ -25,11 +26,20 @@ def decisions(work):
 
 
 def validate_report(draft, report):
-    if report.get("provider") != draft["provider"] or report.get("source_kind") != "OfficialErrata":
-        raise ValueError("Provider and official source classification must match the candidate")
-    if not allowed(report.get("source_url", ""), draft["provider"]) or urldefrag(report["source_url"])[0] != urldefrag(draft["url"])[0]:
-        raise ValueError("Report must cite the candidate's official document")
-    pattern = r"\d+\.\d+" if draft["provider"] == "Nvidia" else r"\d+\.\d+\.\d+\.\d+"
+    community = draft.get("source_kind") == "ForumReport"
+    if community:
+        if report.get("provider") not in draft["provider_hints"] or report.get("source_kind") != "ForumReport":
+            raise ValueError("Review the reported vendor and preserve community classification")
+        if not issue_url_allowed(report.get("source_url", ""), draft["repository"]) or report["source_url"] != draft["url"]:
+            raise ValueError("Community report must cite the original issue")
+        if report.get("resolved") is not False or not report.get("hardware_model") or not report.get("configuration"):
+            raise ValueError("Community reports need a reported model, scenario and unresolved status")
+    else:
+        if report.get("provider") != draft["provider"] or report.get("source_kind") != "OfficialErrata":
+            raise ValueError("Provider and official source classification must match the candidate")
+        if not allowed(report.get("source_url", ""), draft["provider"]) or urldefrag(report["source_url"])[0] != urldefrag(draft["url"])[0]:
+            raise ValueError("Report must cite the candidate's official document")
+    pattern = r"\d+\.\d+" if report["provider"] == "Nvidia" else r"\d+\.\d+\.\d+\.\d+"
     if not re.fullmatch(pattern, report.get("driver_version", "")):
         raise ValueError("A verified installed driver version is required")
     if type(report.get("resolved")) is not bool or (draft["section"] in {"open", "fixed"} and report["resolved"] != (draft["section"] == "fixed")):
@@ -42,10 +52,12 @@ def validate_report(draft, report):
         raise ValueError("Select an issue category")
     if date.fromisoformat(report["published_on"]) > date.today():
         raise ValueError("Publication date cannot be in the future")
-    if draft["provider"] != "Nvidia" and not (report.get("hardware_vendor_id") and report.get("hardware_device_id")):
+    if not community and draft["provider"] != "Nvidia" and not (report.get("hardware_vendor_id") and report.get("hardware_device_id")):
         raise ValueError("Record the verified vendor and device IDs")
     report = dict(report)
     report.setdefault("cisa_kev", False)
+    if community:
+        report.update(cisa_kev=False, cvss_score=None)
     report.update(id=f"curated-{draft['id']}", reproduced=False, is_positive_outcome=False,
                   corroboration_count=1)
     return report

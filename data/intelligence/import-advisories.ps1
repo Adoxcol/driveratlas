@@ -20,9 +20,13 @@ foreach ($report in $reports) {
         [string]::IsNullOrWhiteSpace($report.driver_version) -or
         [string]::IsNullOrWhiteSpace($report.summary) -or $report.summary.Length -gt 280 -or
         $report.resolved -isnot [bool] -or
-        $report.source_kind -cnotin @('OfficialErrata', 'SecurityAdvisory') -or
+        $report.source_kind -cnotin @('OfficialErrata', 'SecurityAdvisory', 'ForumReport') -or
         ($null -ne $report.os_family -and $report.os_family -cnotin @('Windows10', 'Windows11'))) {
         throw "Invalid vendor advisory fields: $($report.id)"
+    }
+    if ($report.source_kind -eq 'ForumReport' -and ($report.resolved -or $report.reproduced -or $report.is_positive_outcome -or
+        $report.cisa_kev -or $null -ne $report.cvss_score -or !$report.hardware_model -or !$report.configuration)) {
+        throw "Community reports require unverified issue status, model and configuration: $($report.id)"
     }
     $source = [uri]$report.source_url
     if (!$source.IsAbsoluteUri -or $source.Scheme -ne 'https' -or !$source.Host -or $source.UserInfo) {

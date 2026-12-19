@@ -2,3 +2,5 @@
 !Dockerfile
 !monitor.py
 !sources.json
+!community_monitor.py
+!community-sources.json

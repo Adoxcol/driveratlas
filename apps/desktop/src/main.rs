@@ -683,7 +683,9 @@ fn trigger_update_check(window: DriverAtlasWindow, state: Arc<Mutex<AppState>>) 
 }
 
 fn intelligence_evidence_row(item: &EvidenceLink) -> IntelligenceEvidenceRow {
-    let status = if item.resolved {
+    let status = if item.source_kind == driveratlas_reputation::SourceKind::ForumReport {
+        "Community report"
+    } else if item.resolved {
         "Resolved issue"
     } else if item.category == IssueCategory::PositiveOutcome {
         "Reported outcome"
@@ -717,9 +719,12 @@ fn intelligence_evidence_summary(assessment: &ReputationAssessment) -> String {
     let mut resolved = 0;
     let mut other = 0;
     let mut outcomes = 0;
+    let mut community = 0;
     for item in &assessment.evidence {
         if item.applicability == Applicability::OtherConfiguration {
             other += 1;
+        } else if item.source_kind == driveratlas_reputation::SourceKind::ForumReport {
+            community += 1;
         } else if item.resolved {
             resolved += 1;
         } else if item.category == IssueCategory::PositiveOutcome {
@@ -733,6 +738,7 @@ fn intelligence_evidence_summary(assessment: &ReputationAssessment) -> String {
         (resolved, "resolved issue", "resolved issues"),
         (other, "issue for another configuration", "issues for other configurations"),
         (outcomes, "reported outcome", "reported outcomes"),
+        (community, "community report", "community reports"),
     ]
         .into_iter()
         .filter(|(count, _, _)| *count > 0)
