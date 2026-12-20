@@ -196,6 +196,10 @@ export component DriverAtlasWindow inherits Window {
     in-out property <[UpdateRow]> updates: [];
     in-out property <UpdateReview> update-review;
     in-out property <[DownloadRow]> downloads: [];
+    in-out property <string> backup-path;
+    in-out property <string> backup-status;
+    in-out property <bool> backup-busy;
+    in-out property <bool> backup-restore-confirmed;
     in-out property <[HistoryRow]> history-rows: [];
     in-out property <[IntelligenceRow]> intelligence-rows: [];
     in-out property <[IntelligenceEvidenceRow]> intelligence-evidence: [];
@@ -255,6 +259,7 @@ export component DriverAtlasWindow inherits Window {
     callback open-intelligence-source(string);
     callback save-intelligence-settings(string, bool);
     callback download-requested(string);
+    callback backup-action(string, string);
     callback cancel-download-requested();
     callback inspect-instance-requested(string);
     callback copy-hwid-requested();
@@ -1181,11 +1186,29 @@ export component DriverAtlasWindow inherits Window {
                     }
                 }
 
-                if root.active-tab == 5 : EmptyStateCard {
+                if root.active-tab == 5 : VerticalLayout {
                     vertical-stretch: 1;
-                    glyph: "";
-                    title: "Backup and restore are not available yet";
-                    body: "Driver Store export, restore points, and rollback will appear here when they’re ready.";
+                    spacing: 12px;
+                    SurfaceCard {
+                        VerticalLayout {
+                            padding: 18px;
+                            spacing: 12px;
+                            SectionTitle { text: "Driver Store backup"; }
+                            ColumnLabel { text: "Export third-party driver packages and verify every exported file with SHA-256. Use a new folder for each export."; wrap: word-wrap; }
+                            InputField { placeholder: "Backup directory"; text <=> root.backup-path; edited(value) => { root.backup-restore-confirmed = false; root.backup-status = ""; } }
+                            HorizontalLayout {
+                                spacing: 8px; alignment: start;
+                                ActionButton { label: "Export backup"; primary: true; enabled: !root.backup-busy && root.backup-path != ""; clicked => { root.backup-action("export", root.backup-path); } }
+                                ActionButton { label: "Verify backup"; enabled: !root.backup-busy && root.backup-path != ""; clicked => { root.backup-action("verify", root.backup-path); } }
+                            }
+                            SectionDivider { }
+                            SectionTitle { text: "Recovery"; }
+                            ColumnLabel { text: "Restore verified, signed packages to the Windows Driver Store. This action requires administrator access and does not request device installation."; wrap: word-wrap; }
+                            CheckBox { text: "I want to restore these packages to the Driver Store"; checked <=> root.backup-restore-confirmed; }
+                            HorizontalLayout { alignment: start; ActionButton { label: "Restore packages"; enabled: root.backup-restore-confirmed && !root.backup-busy && root.backup-path != ""; clicked => { root.backup-action("restore", root.backup-path); } } }
+                            if root.backup-status != "" : Text { text: root.backup-status; color: Theme.on-surface; font-size: Theme.font-body; wrap: word-wrap; }
+                        }
+                    }
                 }
 
                 if root.active-tab == 6 : VerticalLayout {

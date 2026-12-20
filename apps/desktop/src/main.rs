@@ -7,6 +7,7 @@ use driveratlas_core::{
     DeviceClass, DeviceRecord, DriverPackageType, HwidMatchRank, ProviderId, RecommendationChannel,
     RecommendationState, ScanReport, SignatureStatus, VersionComparison,
 };
+use driveratlas_providers::backup::{default_backup_dir, export_driver_backup, verify_backup, restore_backup_to_store};
 use driveratlas_providers::downloader::{
     DownloadRequest, DownloadResult, default_downloads_dir, download_and_verify,
 };
@@ -101,6 +102,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     window.set_db_path_text(db_path.to_string_lossy().as_ref().into());
     window.set_downloads_dir_text(dl_dir.to_string_lossy().as_ref().into());
+    window.set_backup_path(default_backup_dir().to_string_lossy().as_ref().into());
 
     let state = Arc::new(Mutex::new(AppState {
         latest_report: cached_report.clone(),
@@ -349,6 +351,35 @@ fn main() -> Result<(), slint::PlatformError> {
                             }
                             Err(_) => {}
                         }
+                    }
+                });
+            });
+        });
+    }
+
+    // Backup / recovery actions are explicit and run off the UI thread.
+    {
+        let weak = window.as_weak();
+        window.on_backup_action(move |action, path| {
+            let Some(win) = weak.upgrade() else { return; };
+            if win.get_backup_busy() || path.trim().is_empty() { return; }
+            win.set_backup_busy(true);
+            win.set_backup_status("Working…".into());
+            let path = std::path::PathBuf::from(path.as_str());
+            let action = action.to_string();
+            let weak = win.as_weak();
+            std::thread::spawn(move || {
+                let result = match action.as_str() {
+                    "export" => export_driver_backup(&path, None).map(|backup| format!("Backup verified: {} packages, {} files", backup.package_count(), backup.files.len())),
+                    "verify" => verify_backup(&path).map(|backup| format!("Backup integrity verified: {} packages, {} files", backup.package_count(), backup.files.len())),
+                    "restore" => restore_backup_to_store(&path).map(|packages| format!("Restored {packages} packages to the Driver Store.")),
+                    _ => return,
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = weak.upgrade() {
+                        win.set_backup_busy(false);
+                        win.set_backup_status(match result { Ok(message) => message, Err(error) => format!("Driver backup action failed: {error}") }.into());
+                        win.set_backup_restore_confirmed(false);
                     }
                 });
             });

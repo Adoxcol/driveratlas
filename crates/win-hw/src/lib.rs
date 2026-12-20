@@ -1,3 +1,4 @@
+pub mod driver_store;
 pub mod clipboard;
 pub mod metrics;
 pub mod scanner;
@@ -10,3 +11,5 @@ pub use scanner::{
     HardwareScanner, ScanError, ScanOptions, WindowsHardwareScanner, verify_file_authenticode, verify_file_authenticode_online,
 };
 pub use sysinfo::{collect_system_info, parse_smbios_strings};
+
+pub use driver_store::{system_tool, verify_inf_signature};

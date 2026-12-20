@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod allowlist;
 pub mod downloader;
 pub mod intel;

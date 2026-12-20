@@ -1,5 +1,6 @@
 use clap::{Parser, Subcommand};
 use driveratlas_core::{DeviceClass, ProviderId, RecommendationChannel};
+use driveratlas_providers::backup::{default_backup_dir, export_driver_backup, verify_backup, restore_backup_to_store};
 use driveratlas_providers::downloader::{DownloadRequest, default_downloads_dir, download_and_verify};
 use driveratlas_providers::intelligence_client::{
     IntelligenceClient, IntelligenceQueryPayload, infer_device_provider_id, check_update_reputation,
@@ -86,6 +87,22 @@ enum Commands {
         /// Optional target directory (defaults to %LOCALAPPDATA%\DriverAtlas\downloads)
         #[arg(long)]
         out: Option<PathBuf>,
+    },
+    /// Export Windows Driver Store packages into a new verified backup directory
+    Backup {
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Export only this published OEM INF (for example oem42.inf)
+        #[arg(long)]
+        inf: Option<String>,
+    },
+    /// Verify a backup and optionally restore signed packages to the Driver Store
+    Restore {
+        #[arg(long)]
+        backup: PathBuf,
+        /// Stage the verified packages in the Driver Store; default is verification only
+        #[arg(long)]
+        apply: bool,
     },
     /// Query a DriverAtlas Intelligence Server for reputation scores and hardware-specific advisories
     Intelligence {
@@ -433,6 +450,20 @@ fn main() {
                     eprintln!("\nDownload/verification failed: {e}");
                     std::process::exit(1);
                 }
+            }
+        }
+        Commands::Backup { out, inf } => {
+            let path = out.unwrap_or_else(default_backup_dir);
+            match export_driver_backup(&path, inf.as_deref()) {
+                Ok(backup) => println!("Verified backup: {} ({} INF packages, {} files)", path.display(), backup.package_count(), backup.files.len()),
+                Err(error) => { eprintln!("Backup failed: {error}"); std::process::exit(1); }
+            }
+        }
+        Commands::Restore { backup, apply } => {
+            let result = if apply { restore_backup_to_store(&backup) } else { verify_backup(&backup).map(|manifest| manifest.package_count()) };
+            match result {
+                Ok(count) => println!("{}: {count} INF packages", if apply { "Staged in Driver Store" } else { "Backup integrity verified" }),
+                Err(error) => { eprintln!("Backup verification/recovery failed: {error}"); std::process::exit(1); }
             }
         }
         Commands::Intelligence {
