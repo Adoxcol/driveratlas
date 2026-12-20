@@ -54,13 +54,22 @@ def validate_report(draft, report):
         raise ValueError("Enter a concise, reviewed issue summary")
     if report.get("severity") not in {"Info", "Low", "Medium", "High", "Critical"}:
         raise ValueError("Select a recognized severity")
-    if not report.get("category"):
-        raise ValueError("Select an issue category")
+    if report.get("category") not in {"Bsod", "BlackScreen", "DisplayFlicker", "GamingCrash", "Stuttering", "FpsRegression",
+                                      "HighCpuUsage", "ExcessivePower", "SleepWake", "WifiDisconnect", "AudioIssue",
+                                      "InstallFailure", "MultiMonitor", "SecurityVulnerability", "Other"}:
+        raise ValueError("Select a recognized issue category")
+    for field, length in (("hardware_vendor_id", 4), ("hardware_device_id", 4), ("subsys_id", 8)):
+        if report.get(field) and not re.fullmatch(rf"[0-9a-fA-F]{{{length}}}", report[field]):
+            raise ValueError(f"Invalid {field}")
+    if report.get("os_family") not in (None, "Windows10", "Windows11"):
+        raise ValueError("Invalid OS family")
+    if report.get("workaround") and (not isinstance(report["workaround"], str) or len(report["workaround"]) > 280):
+        raise ValueError("Enter a concise reviewed workaround")
     if date.fromisoformat(report["published_on"]) > date.today():
         raise ValueError("Publication date cannot be in the future")
     if not community and draft["provider"] != "Nvidia" and not (report.get("hardware_vendor_id") and report.get("hardware_device_id")):
         raise ValueError("Record the verified vendor and device IDs")
-    report = dict(report)
+    report = {key: value for key, value in report.items() if value != ""}
     report.setdefault("cisa_kev", False)
     if community:
         report.update(cisa_kev=False, cvss_score=None)

@@ -135,3 +135,7 @@ Run `./scripts/package-beta.ps1` on Windows x64 to build the portable desktop an
 ## License
 
 GNU General Public License v3.0 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE).
+
+### Private community review dashboard
+
+Run `python data/intelligence/dashboard.py --work data/intelligence/work` and visit `http://127.0.0.1:8791` manually. On the homelab, use an SSH tunnel (`ssh -L 8791:127.0.0.1:8791 docker-host`) to reach the loopback-only dashboard. The queue provides source links, structured hints, possible recurring reports, review decisions and approved JSON exports. Approved reports still use the authenticated advisory importer. A group of matching topics is a review lead; it establishes neither independent reporters nor a verified driver defect. The AMD GPUOpen, Intel IGCIT, Microsoft WSL/PowerToys, DXVK and Dolphin GitHub issue sources use the same bounded collector. Direct AMD and Intel forum feeds must be verified before adding them; the old AMD feed redirects and the attempted Intel RSS endpoints returned 404.
