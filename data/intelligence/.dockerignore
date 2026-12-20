@@ -4,3 +4,7 @@
 !sources.json
 !community_monitor.py
 !community-sources.json
+!community_extract.py
+!review.py
+!cluster.py
+!dashboard.py
