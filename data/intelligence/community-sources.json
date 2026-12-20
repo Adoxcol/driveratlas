@@ -1,6 +1,52 @@
 [
-  {"id":"github-obs-studio","repository":"obsproject/obs-studio","query":"driver Windows crash"},
-  {"id":"github-directx-samples","repository":"microsoft/DirectX-Graphics-Samples","query":"driver Windows"},
-  {"id":"github-godot","repository":"godotengine/godot","query":"driver Windows crash"},
-  {"id":"nvidia-windows-forum","feed":"https://forums.developer.nvidia.com/tag/windows.rss","provider":"Nvidia"}
+  {
+    "id": "github-obs-studio",
+    "repository": "obsproject/obs-studio",
+    "query": "driver Windows crash"
+  },
+  {
+    "id": "github-directx-samples",
+    "repository": "microsoft/DirectX-Graphics-Samples",
+    "query": "driver Windows"
+  },
+  {
+    "id": "github-godot",
+    "repository": "godotengine/godot",
+    "query": "driver Windows crash"
+  },
+  {
+    "id": "nvidia-windows-forum",
+    "feed": "https://forums.developer.nvidia.com/tag/windows.rss",
+    "provider": "Nvidia"
+  },
+  {
+    "id": "github-intel-igcit",
+    "repository": "IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT",
+    "query": "driver Windows"
+  },
+  {
+    "id": "github-amd-gpuopen-vma",
+    "repository": "GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator",
+    "query": "driver Windows"
+  },
+  {
+    "id": "github-microsoft-wsl",
+    "repository": "microsoft/WSL",
+    "query": "driver Windows GPU"
+  },
+  {
+    "id": "github-microsoft-powertoys",
+    "repository": "microsoft/PowerToys",
+    "query": "driver Windows"
+  },
+  {
+    "id": "github-dxvk",
+    "repository": "doitsujin/dxvk",
+    "query": "driver Windows"
+  },
+  {
+    "id": "github-dolphin",
+    "repository": "dolphin-emu/dolphin",
+    "query": "driver Windows"
+  }
 ]
