@@ -1288,7 +1288,7 @@ fn comparison_to_review(comparison: &VersionComparison) -> Option<UpdateReview> 
         installed_version: comparison.installed_version.map(|version| version.to_string()).unwrap_or_else(|| "Not detected".into()).into(),
         proposed_version: candidate.version_raw.as_str().into(),
         package_title: candidate.title.as_str().into(),
-        provider_label: candidate.provider.label().into(),
+        provider_label: candidate.package_publisher.as_deref().map(|publisher| format!("{} · {}", candidate.provider.label(), publisher)).unwrap_or_else(|| candidate.provider.label().to_string()).into(),
         reason: comparison.reason.as_str().into(),
         match_description: match_description.into(),
         matched_id: matched_id.into(),

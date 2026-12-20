@@ -191,6 +191,8 @@ impl NvidiaProvider {
                 model_confirmed: false,
                 is_security_update: false,
                 known_issues_summary: None,
+                package_publisher: None,
+                package_driver_provider: None,
             });
         }
 

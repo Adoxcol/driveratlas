@@ -127,6 +127,10 @@ impl ProviderRegistry {
                 comparison.state = RecommendationState::UseCaution;
                 comparison.reason = "OEM system: confirm this generic package with the PC manufacturer before installing.".into();
             }
+            if comparison.state == RecommendationState::Recommended && comparison.update_candidate().is_some_and(publisher_needs_confirmation) {
+                comparison.state = RecommendationState::UseCaution;
+                comparison.reason.push_str(" Catalog publisher and driver provider differ; verify OEM applicability for this nonspecific hardware match.");
+            }
             if let Some(mut package) = comparison
                 .update_candidate()
                 .filter(|candidate| candidate.provider == ProviderId::MicrosoftCatalog)
@@ -211,6 +215,18 @@ fn check_device<'a>(
         }
     }
     comparison
+}
+
+fn publisher_needs_confirmation(candidate: &driveratlas_core::DriverCandidate) -> bool {
+    fn identity(value: &str) -> String {
+        value.to_ascii_lowercase().split(|ch: char| !ch.is_ascii_alphanumeric())
+            .filter(|word| !word.is_empty() && !matches!(*word, "inc" | "corp" | "corporation" | "co" | "ltd" | "limited"))
+            .collect::<Vec<_>>().join("")
+    }
+    candidate.provider == ProviderId::MicrosoftCatalog
+        && !matches!(candidate.match_rank, Some(driveratlas_core::HwidMatchRank::ExactHardwareIdWithSubsys { .. }))
+        && candidate.package_publisher.as_deref().zip(candidate.package_driver_provider.as_deref())
+            .is_some_and(|(publisher, provider)| identity(publisher) != identity(provider))
 }
 
 fn is_discovery_target(dev: &DeviceRecord) -> bool {

@@ -3,7 +3,7 @@ use crate::{DiscoveryContext, DriverProvider, ProviderError, published_release_c
 use base64::{Engine, engine::general_purpose::STANDARD};
 use driveratlas_core::{
     DeviceClass, DeviceRecord, DriverCandidate, DriverPackageType,
-    DriverVersion, HwidMatchRank, ParsedHardwareId, ProviderId, match_hwid_rank,
+    DriverVersion, HwidMatchRank, ParsedHardwareId, ProviderId, SystemInfo, match_hwid_rank,
 };
 use reqwest::blocking::Client;
 use scraper::{Html, Selector};
@@ -23,7 +23,7 @@ impl MicrosoftCatalogProvider {
         &self,
         candidate: &mut DriverCandidate,
         device: &DeviceRecord,
-        architecture: &str,
+        system: &SystemInfo,
     ) -> Result<(), ProviderError> {
         let details = candidate
             .release_notes_url
@@ -36,14 +36,7 @@ impl MicrosoftCatalogProvider {
             .send()?
             .error_for_status()?
             .text()?;
-        let (id, rank) = confirm_package_details(
-            &html,
-            &device.hardware_ids,
-            &device.compatible_ids,
-            architecture,
-        )?;
-        candidate.matched_hwid = Some(id);
-        candidate.match_rank = Some(rank);
+        confirm_candidate_details(&html, candidate, device, system)?;
         Ok(())
     }
 
@@ -176,6 +169,8 @@ impl MicrosoftCatalogProvider {
                 model_confirmed: false,
                 is_security_update: false,
                 known_issues_summary: None,
+                package_publisher: None,
+                package_driver_provider: None,
             });
         }
 
@@ -186,11 +181,70 @@ impl MicrosoftCatalogProvider {
 fn extract_guid_token(raw: &str) -> Option<String> {
     // Handles IDs like "<guid>_link" or "goToDetails('guid')"
     for part in raw.split(|c: char| !c.is_ascii_hexdigit() && c != '-') {
-        if part.len() == 36 && part.chars().filter(|&c| c == '-').count() == 4 {
+        if part.len() == 36 && part.split('-').map(str::len).eq([8, 4, 4, 4, 12]) && part.bytes().all(|b| b == b'-' || b.is_ascii_hexdigit()) {
             return Some(part.to_string());
         }
     }
     None
+}
+
+fn field(document: &Html, selector: &str) -> Option<String> {
+    document.select(&Selector::parse(selector).ok()?).next()
+        .map(|element| element.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|value| !value.is_empty())
+}
+
+fn split_products(raw: &str) -> Vec<String> {
+    let mut products: Vec<String> = Vec::new();
+    for part in raw.split(',').map(str::trim).filter(|part| !part.is_empty()) {
+        let part = part.split_whitespace().collect::<Vec<_>>().join(" ");
+        if part.to_ascii_lowercase().starts_with("windows") || products.is_empty() {
+            products.push(part);
+        } else if let Some(last) = products.last_mut() {
+            last.push_str(", ");
+            last.push_str(&part);
+        }
+    }
+    products
+}
+
+fn confirm_candidate_details(html: &str, candidate: &mut DriverCandidate, device: &DeviceRecord, system: &SystemInfo) -> Result<(), ProviderError> {
+    let document = Html::parse_document(html);
+    let details_id = field(&document, "#ScopedViewHandler_UpdateID").ok_or_else(|| ProviderError::Parse("Catalog details omitted update ID".into()))?;
+    let expected_id = candidate.release_notes_url.as_deref().and_then(|raw| url::Url::parse(raw).ok())
+        .and_then(|url| url.query_pairs().find(|(key, _)| key == "updateid").map(|(_, value)| value.into_owned()));
+    if !expected_id.as_deref().is_some_and(|id| id.eq_ignore_ascii_case(&details_id)) {
+        return Err(ProviderError::Parse("Catalog details belong to another update".into()));
+    }
+    if !field(&document, "#classificationDiv").is_some_and(|value| value.eq_ignore_ascii_case("Classification: Drivers")) {
+        return Err(ProviderError::Parse("Catalog package was not classified as a driver".into()));
+    }
+    let product_text = field(&document, "#productsDiv").ok_or_else(|| ProviderError::Parse("Catalog package omitted Windows products".into()))?;
+    let products = split_products(product_text.strip_prefix("Supported products:").unwrap_or(&product_text));
+    if !catalog_os_matches(&products, &system.os_name, &system.build_number) {
+        return Err(ProviderError::Parse("Catalog details do not support this Windows build".into()));
+    }
+    let version_raw = field(&document, "#ScopedViewHandler_version").ok_or_else(|| ProviderError::Parse("Catalog details omitted driver version".into()))?;
+    let version = (version_raw.split('.').count() == 4).then(|| version_raw.parse::<DriverVersion>().ok()).flatten()
+        .ok_or_else(|| ProviderError::Parse("Catalog details omitted an exact four-part driver version".into()))?;
+    if candidate.version.is_some_and(|listed| listed != version) {
+        return Err(ProviderError::Parse("Catalog search and package versions disagree".into()));
+    }
+    let driver_class = field(&document, "#ScopedViewHandler_driverClass").unwrap_or_default().to_ascii_lowercase();
+    if driver_class.contains("firmware") || (driver_class.contains("extension") && !device.raw_class.eq_ignore_ascii_case("Extension"))
+        || (driver_class.contains("softwarecomponent") && !device.raw_class.eq_ignore_ascii_case("SoftwareComponent")) {
+        return Err(ProviderError::Parse("Catalog package driver class does not match selected device".into()));
+    }
+    let (id, rank) = confirm_package_details(html, &device.hardware_ids, &device.compatible_ids, &system.architecture)?;
+    candidate.version = Some(version);
+    candidate.version_raw = version_raw;
+    candidate.release_date = field(&document, "#ScopedViewHandler_versionDate").or_else(|| candidate.release_date.clone());
+    candidate.supported_os = products;
+    candidate.matched_hwid = Some(id);
+    candidate.match_rank = Some(rank);
+    candidate.package_publisher = field(&document, "#ScopedViewHandler_company");
+    candidate.package_driver_provider = field(&document, "#ScopedViewHandler_driverProvider");
+    Ok(())
 }
 
 fn confirm_package_details(
@@ -326,15 +380,26 @@ fn catalog_os_matches(products: &[String], os: &str, build: &str) -> bool {
     let windows11 = os.contains("11");
     let windows10 = os.contains("10");
     let Ok(build) = build.split('.').next().unwrap_or_default().parse::<u32>() else { return false; };
-    products.iter().any(|product| {
+    products.iter().flat_map(|product| split_products(product)).any(|product| {
         let product = product.to_ascii_lowercase();
-        if product.contains("server") || !(windows11 && (product.contains("windows 11") || product.contains("windows 10 and later"))
-            || windows10 && product.contains("windows 10")) { return false; }
-        let minimums = [("version 26h2", 26300), ("version 25h2", if windows11 {26200} else {19045}),
-            ("version 24h2", 26100), ("version 23h2", 22631), ("version 22h2", if windows11 {22621} else {19045}),
-            ("version 21h2", if windows11 {22000} else {19044}), ("version 21h1", 19043),
-            ("version 20h2", 19042), ("version 2004", 19041), ("version 1909", 18363), ("version 1903", 18362)];
-        minimums.iter().all(|(version, min)| !product.contains(version) || build >= *min)
+        if !product.starts_with("windows") || product.contains("server") { return false; }
+        let is_s_mode = product.starts_with("windows 11 client s") || product.starts_with("windows 10 s");
+        if is_s_mode && !os.to_ascii_lowercase().contains("s mode") { return false; }
+        let family_matches = (windows11 && (product.contains("windows 11") || product.contains("windows 10 and later")))
+            || (windows10 && product.contains("windows 10"));
+        if !family_matches { return false; }
+        let versions = [("26h2", 26300), ("25h2", 26200), ("24h2", 26100), ("23h2", 22631),
+            ("22h2", if windows11 {22621} else {19045}), ("21h2", if windows11 {22000} else {19044}),
+            ("21h1", 19043), ("20h2", 19042), ("2004", 19041), ("1909", 18363), ("1903", 18362),
+            ("1809", 17763), ("1803", 17134), ("1709", 16299), ("1703", 15063), ("1607", 14393), ("1511", 10586), ("1507", 10240)];
+        if let Some((_, version_text)) = product.split_once("version ") {
+            let version = version_text.split_whitespace().next().unwrap_or_default().trim_end_matches(',');
+            let Some((_, minimum)) = versions.iter().find(|(label, _)| *label == version) else { return false; };
+            return if product.contains("and later") { build >= *minimum } else { build == *minimum };
+        }
+        if product.contains("vibranium") { return build >= 19041; }
+        // Unversioned Windows 10 and 11 product categories still declare their family.
+        true
     })
 }
 
@@ -405,12 +470,12 @@ impl DriverProvider for MicrosoftCatalogProvider {
             let mut results = Self::parse_search_html(&html, hwid, rank)?;
             results.sort_by_key(|candidate| std::cmp::Reverse(candidate.version));
             let mut confirmed = Vec::new();
-            for mut candidate in results.into_iter().take(6) {
+            for mut candidate in results.into_iter().take(10) {
                 let lower_title = candidate.title.to_ascii_lowercase();
                 let different_component = (lower_title.contains(" - extension - ") && !device.raw_class.eq_ignore_ascii_case("Extension"))
                     || (lower_title.contains(" - softwarecomponent - ") && !device.raw_class.eq_ignore_ascii_case("SoftwareComponent"));
                 if !different_component && catalog_os_matches(&candidate.supported_os, ctx.system_info.os_name.as_str(), &ctx.system_info.build_number)
-                    && self.confirm_match(&mut candidate, device, &ctx.system_info.architecture).is_ok()
+                    && self.confirm_match(&mut candidate, device, ctx.system_info).is_ok()
                 {
                     confirmed.push(candidate);
                 } else {
@@ -438,6 +503,15 @@ mod tests {
         assert!(!catalog_os_matches(&products, "Windows 10", "19045"));
         assert!(!catalog_os_matches(&["Windows Server 2025".into()], "Windows 11", "26300"));
         assert!(!catalog_os_matches(&[], "Windows 11", "26300"));
+        let mixed = ["Windows 11 Client S, version 24H2 and later, Upgrade & Servicing Drivers, Windows 11 Client, version 24H2 and later, Servicing Drivers, Windows - Server, version 24H2 and later".into()];
+        assert!(catalog_os_matches(&mixed, "Windows 11", "26300"));
+        assert!(!catalog_os_matches(&mixed, "Windows 11", "22631"));
+        let s_only = ["Windows 11 Client S, version 24H2 and later, Servicing Drivers".into()];
+        assert!(!catalog_os_matches(&s_only, "Windows 11 Pro", "26300"));
+        let vibranium = ["Windows 10, Vibranium and later, Servicing Drivers".into()];
+        assert!(!catalog_os_matches(&vibranium, "Windows 10", "18363"));
+        assert!(catalog_os_matches(&vibranium, "Windows 10", "19045"));
+        assert!(!catalog_os_matches(&vibranium, "Windows 11", "26300"));
     }
 
     #[test]

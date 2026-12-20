@@ -451,6 +451,12 @@ pub struct DriverCandidate {
     pub model_confirmed: bool,
     pub is_security_update: bool,
     pub known_issues_summary: Option<String>,
+    /// The official catalog company that submitted the package.
+    #[serde(default)]
+    pub package_publisher: Option<String>,
+    /// The driver provider named in the package metadata.
+    #[serde(default)]
+    pub package_driver_provider: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -783,6 +789,8 @@ mod tests {
             model_confirmed: false,
             is_security_update: false,
             known_issues_summary: None,
+            package_publisher: None,
+            package_driver_provider: None,
         }
     }
 
