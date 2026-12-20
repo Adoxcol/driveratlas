@@ -30,20 +30,29 @@ def issue_url_allowed(url, repository):
 FORUM_FEEDS = {
     "https://forums.developer.nvidia.com/tag/windows.rss": "Nvidia",
     "https://community.intel.com/latest.rss": "Intel",
+    "https://learn.microsoft.com/api/search/rss?search=Windows+11+graphics+driver+crash&locale=en-us&%24filter=category+eq+%27QnA%27": "Unknown",
 }
 
 
 def forum_url_allowed(url, feed=None):
     parsed = urlsplit(url)
     hosts = {urlsplit(feed).netloc} if feed in FORUM_FEEDS else {urlsplit(item).netloc for item in FORUM_FEEDS} if feed is None else set()
+    pattern = r"/en-us/answers/questions/\d+/[^/]+" if parsed.netloc == "learn.microsoft.com" else r"/t/[^/]+/\d+(?:/\d+)?"
     return (parsed.scheme == "https" and parsed.netloc in hosts
-            and re.fullmatch(r"/t/[^/]+/\d+(?:/\d+)?", parsed.path) is not None
+            and re.fullmatch(pattern, parsed.path) is not None
             and not parsed.query and not parsed.fragment)
 
 
 def safe_title(title):
     title = re.sub(r"https?://\S+|[\w.+-]+@[\w.-]+\.[\w-]+|\b(?:\d{1,3}\.){3}\d{1,3}\b", "[redacted]", title)
     return " ".join(title.split())[:180]
+
+
+def provider_hints(text):
+    return [provider for provider, pattern in {
+        "Nvidia": r"\bnvidia\b|\bgeforce\b|\brtx\s*\d{4}", "Amd": r"\bradeon\b|\bamd\b",
+        "Intel": r"\bintel\b|\barc\s+[ab]\d{3}", "Realtek": r"\brealtek\b|\brtl\d{4}",
+    }.items() if re.search(pattern, text)]
 
 
 def issue_candidate(issue, repository):
@@ -54,10 +63,7 @@ def issue_candidate(issue, repository):
     text = (title + "\n" + body[:80000]).lower()
     if not re.search(r"\bwindows\b|win(?:10|11)\b", text) or not re.search(r"\bdriver[s]?\b", text):
         return None
-    hints = [provider for provider, pattern in {
-        "Nvidia": r"\bnvidia\b|\bgeforce\b|\brtx\s*\d{4}", "Amd": r"\bradeon\b|\bamd\b",
-        "Intel": r"\bintel\b|\barc\s+[ab]\d{3}", "Realtek": r"\brealtek\b|\brtl\d{4}",
-    }.items() if re.search(pattern, text)]
+    hints = provider_hints(text)
     if not hints:
         return None
     versions = sorted(set(re.findall(r"\b(?:graphics\s+)?drivers?(?:\s+version)?\s*[:=v]?\s*(\d{1,5}(?:\.\d{1,5}){1,3})\b", text)))
@@ -109,11 +115,14 @@ def forum_search(source):
         if not forum_url_allowed(url, feed) or not re.search(r"\bwindows\b|win(?:10|11)\b", text) or not re.search(r"\bdriver[s]?\b|device lost|driver timeout", text):
             continue
         hints = extract_hints(title, body[:80000])
+        vendors = provider_hints(text) if provider == "Unknown" else [provider]
+        if not vendors:
+            continue
         versions = sorted(set(re.findall(r"\b\d{3}\.\d{2}\b", text))) if provider == "Nvidia" else hints["installed_version_hints"]
         published = item.findtext("pubDate")
         created_at = parsedate_to_datetime(published).isoformat() if published else None
         candidates.append({"id": hashlib.sha256(("community\0" + url).encode()).hexdigest()[:24],
-                           "provider": provider, "provider_hints": [provider], "source_kind": "ForumReport",
+                           "provider": vendors[0] if len(vendors) == 1 else "Unknown", "provider_hints": vendors, "source_kind": "ForumReport",
                            "url": url, "section": "community", "excerpt": safe_title(title),
                            "driver_version_hints": versions, "feed": feed, "created_at": created_at,
                            **hints})

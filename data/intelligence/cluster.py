@@ -14,6 +14,10 @@ def topic_key(draft):
     url = urlsplit(draft["url"])
     if url.hostname == "github.com":
         return url.hostname + url.path.lower().rstrip("/")
+    if url.hostname == "learn.microsoft.com":
+        question = re.fullmatch(r"/en-us/answers/questions/(\d+)/[^/]+", url.path)
+        if question:
+            return url.hostname + "/questions/" + question.group(1)
     topic = re.fullmatch(r"/t/[^/]+/(\d+)(?:/\d+)?", url.path)
     if topic:
         return url.hostname + "/t/" + topic.group(1)
