@@ -41,7 +41,7 @@ def dashboard(work, query):
         offset = max(0, int(query.get("offset", ["0"])[0]))
     except ValueError:
         offset = 0
-    options = "".join(f"<option value='{status}' {'selected' if status == wanted else ''}>{status.title()}</option>" for status in ("pending", "approved", "rejected", "all"))
+    options = "".join(f"<option value='{status}' {'selected' if status == wanted else ''}>{status.title()}</option>" for status in ("pending", "approved", "rejected", "deferred", "all"))
     cards = "".join(f"<div class='card'><small>{esc(label)}</small><strong>{count}</strong></div>" for label, count in [
         ("Candidates", len(drafts)), ("Pending review", sum(s == "pending" for s in statuses.values())),
         ("Approved", sum(s == "approved" for s in statuses.values())), ("AI reviewed", len(ai_results)), ("Possible recurring groups", len(clusters))])
@@ -76,9 +76,9 @@ def candidate_page(work, key, csrf):
                 "summary": "", "category": "Other", "severity": "Info", "resolved": draft["section"] == "fixed", "workaround": None}
     ai_panel = ""
     ai = result_for(work, draft)
-    if source_kind == "ForumReport" and not review:
+    if not review:
         queued = (work / "ai-queue" / f"{key}.json").exists()
-        ai_panel = "<h2>AI review</h2><article><p>Gemini reviews the original public report. Suggestions require independent human verification before approval.</p>"
+        ai_panel = "<h2>AI review</h2><article><p>Gemini reviews the original public source. Suggestions require independent curator verification before approval.</p>"
         if ai:
             ai_panel += f"<span class='badge'>{esc(ai['recommendation'].replace('_', ' '))}</span><p>{esc(ai['reason'])}</p><small>{esc(ai['model'])} · {esc(ai['reviewed_at'])}</small>"
             if ai.get("proposed_report"):
@@ -92,7 +92,7 @@ def candidate_page(work, key, csrf):
     form = (f"<form method='post' action='/decision'><input type='hidden' name='csrf' value='{csrf}'><input type='hidden' name='id' value='{esc(key)}'>"
             f"<label for='report'>Reviewed report (JSON)</label><textarea id='report' name='report' class='report'>{esc(json.dumps(template, indent=2))}</textarea>"
             "<label for='reason'>Verification or rejection reason</label><textarea id='reason' name='reason' required placeholder='Describe what you verified at the source'></textarea>"
-            "<div class='actions'><button name='action' value='approved'>Approve for export</button><button name='action' value='rejected'>Reject candidate</button></div></form>")
+            "<div class='actions'><button name='action' value='approved'>Approve for export</button><button name='action' value='rejected'>Reject candidate</button><button name='action' value='deferred'>Defer for evidence</button></div></form>")
     if review:
         form = f"<h2>Recorded decision</h2><pre>{esc(json.dumps(review, indent=2, ensure_ascii=False))}</pre>"
     return page("Candidate", f"<a href='/'>← Review queue</a><h1>{esc(draft['excerpt'])}</h1><p>{esc(source_kind)} · {esc(draft['provider'])}</p>"
@@ -154,14 +154,14 @@ class Handler(BaseHTTPRequestHandler):
             draft = load_drafts(self.server.work)[key]
             if self.path == "/ai-review":
                 if key in decisions(self.server.work):
-                    raise ValueError("Candidate already has a human decision")
+                    raise ValueError("Candidate already has a curator decision")
                 queue_review(self.server.work, draft)
                 self.send_response(303)
                 self.send_header("Location", "/candidate?" + urlencode({"id": key}))
                 self.end_headers()
                 return
             action = form["action"][0]
-            if action not in {"approved", "rejected"}:
+            if action not in {"approved", "rejected", "deferred"}:
                 raise ValueError("Invalid decision")
             report = json.loads(form["report"][0]) if action == "approved" else None
             if report is not None and not isinstance(report, dict):

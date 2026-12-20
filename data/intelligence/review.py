@@ -79,6 +79,8 @@ def validate_report(draft, report):
 
 
 def record_decision(work, draft, status, reason, report=None):
+    if status not in {"approved", "rejected", "deferred"}:
+        raise ValueError("Unknown review decision")
     if not reason.strip():
         raise ValueError("Document the verification or rejection reason")
     path = work / "reviews" / f"{draft['id']}.json"
@@ -106,6 +108,9 @@ def main():
     reject = sub.add_parser("reject")
     reject.add_argument("id")
     reject.add_argument("--reason", required=True)
+    defer = sub.add_parser("defer")
+    defer.add_argument("id")
+    defer.add_argument("--reason", required=True)
     export = sub.add_parser("export")
     export.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
@@ -129,8 +134,9 @@ def main():
             record_decision(args.work, draft, "approved", args.verification, report)
             print(f"Approved {args.id}")
         else:
-            record_decision(args.work, drafts[args.id], "rejected", args.reason)
-            print(f"Rejected {args.id}")
+            status = "deferred" if args.command == "defer" else "rejected"
+            record_decision(args.work, drafts[args.id], status, args.reason)
+            print(f"{status.title()} {args.id}")
     except (KeyError, ValueError, OSError) as exc:
         parser.error(str(exc))
 
