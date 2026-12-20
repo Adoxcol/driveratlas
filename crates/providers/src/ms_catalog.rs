@@ -115,7 +115,7 @@ impl MicrosoftCatalogProvider {
             }
 
             let title = cells[1].text().collect::<String>().trim().to_string();
-            if title.is_empty() {
+            if title.is_empty() || title.to_ascii_lowercase().contains(" - firmware - ") {
                 continue;
             }
 
@@ -406,7 +406,10 @@ impl DriverProvider for MicrosoftCatalogProvider {
             results.sort_by_key(|candidate| std::cmp::Reverse(candidate.version));
             let mut confirmed = Vec::new();
             for mut candidate in results.into_iter().take(6) {
-                if catalog_os_matches(&candidate.supported_os, ctx.system_info.os_name.as_str(), &ctx.system_info.build_number)
+                let lower_title = candidate.title.to_ascii_lowercase();
+                let different_component = (lower_title.contains(" - extension - ") && !device.raw_class.eq_ignore_ascii_case("Extension"))
+                    || (lower_title.contains(" - softwarecomponent - ") && !device.raw_class.eq_ignore_ascii_case("SoftwareComponent"));
+                if !different_component && catalog_os_matches(&candidate.supported_os, ctx.system_info.os_name.as_str(), &ctx.system_info.build_number)
                     && self.confirm_match(&mut candidate, device, &ctx.system_info.architecture).is_ok()
                 {
                     confirmed.push(candidate);

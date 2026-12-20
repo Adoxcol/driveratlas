@@ -4,7 +4,7 @@ mod wcag;
 
 use clap::Parser;
 use driveratlas_core::{
-    DeviceClass, DeviceRecord, DriverPackageType, HwidMatchRank, ProviderId, RecommendationChannel,
+    DeviceClass, DeviceRecord, DriverPackageType, DriverVersion, HwidMatchRank, ProviderId, RecommendationChannel,
     RecommendationState, ScanReport, SignatureStatus, VersionComparison,
 };
 use driveratlas_providers::backup::{default_backup_dir, export_driver_backup, verify_backup, restore_backup_to_store};
@@ -16,6 +16,7 @@ use driveratlas_providers::intelligence_client::{
     validate_server_base_url,
 };
 use driveratlas_providers::registry::ProviderRegistry;
+use driveratlas_providers::installation::{InstallRequest, install_driver};
 use driveratlas_reputation::{Applicability, EvidenceLink, FeedbackOutcome, FeedbackSubmission, HardwareProfile, IssueCategory, ReputationAssessment};
 use driveratlas_storage::{LocalStore, default_db_path};
 use driveratlas_win_hw::{
@@ -362,7 +363,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let weak = window.as_weak();
         window.on_backup_action(move |action, path| {
             let Some(win) = weak.upgrade() else { return; };
-            if win.get_backup_busy() || path.trim().is_empty() { return; }
+            if win.get_backup_busy() || win.get_install_busy() || path.trim().is_empty() { return; }
             win.set_backup_busy(true);
             win.set_backup_status("Working…".into());
             let path = std::path::PathBuf::from(path.as_str());
@@ -394,11 +395,11 @@ fn main() -> Result<(), slint::PlatformError> {
         let target_dir = dl_dir.clone();
         window.on_download_requested(move |instance_id| {
             let Some(win) = weak.upgrade() else { return; };
-            if win.get_scanning() || win.get_checking_updates()
+            if win.get_scanning() || win.get_checking_updates() || win.get_install_busy()
                 || win.get_update_review().instance_id != instance_id {
                 return;
             }
-            let (req, title) = {
+            let (req, title, version) = {
                 let st = state_ref.lock().unwrap();
                 let Some(comparison) = st.comparisons.get(instance_id.as_str()) else { return; };
                 let Some(candidate) = comparison.update_candidate() else { return; };
@@ -409,9 +410,64 @@ fn main() -> Result<(), slint::PlatformError> {
                     target_dir: target_dir.clone(),
                     filename_override: None,
                     expected_sha256: candidate.expected_sha256.clone(),
-                }, comparison.device_name.clone())
+                }, comparison.device_name.clone(), candidate.version)
             };
-            trigger_verified_download(win, Arc::clone(&state_ref), Arc::clone(&cancel_ref), req, title);
+            trigger_verified_download(win, Arc::clone(&state_ref), Arc::clone(&cancel_ref), req, title, instance_id.to_string(), version);
+        });
+    }
+
+    // CAB installation is two-step: inspect the signed package and exact device,
+    // then allow an explicit installation after the user has reviewed that plan.
+    {
+        let weak = window.as_weak();
+        let state_ref = Arc::clone(&state);
+        window.on_install_action(move |row, apply| {
+            let Some(win) = weak.upgrade() else { return; };
+            if win.get_install_busy() || win.get_downloading() || win.get_scanning() || win.get_checking_updates() || win.get_backup_busy() { return; }
+            let Ok(index) = usize::try_from(row) else { return; };
+            let request = {
+                let mut st = state_ref.lock().unwrap();
+                let Some(entry) = st.downloads.get_mut(index) else { return; };
+                if !entry.install_ready || (apply && !entry.install_prepared) { return; }
+                let Ok(expected_version) = entry.expected_version.as_str().parse::<DriverVersion>() else { return; };
+                entry.install_status = "Checking package and device…".into();
+                entry.install_prepared = false;
+                InstallRequest { device_instance_id: entry.device_instance_id.to_string(), package: std::path::PathBuf::from(entry.file_path.as_str()), expected_sha256: Some(entry.sha256_hex.to_string()), expected_version, backup_dir: None, from_backup: false }
+            };
+            win.set_install_busy(true);
+            let weak = win.as_weak();
+            let st = Arc::clone(&state_ref);
+            let rescan_state = Arc::clone(&state_ref);
+            std::thread::spawn(move || {
+                let result = install_driver(&request, apply);
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(win) = weak.upgrade() else { return; };
+                    win.set_install_busy(false);
+                    let mut st = st.lock().unwrap();
+                    if let Some(entry) = st.downloads.get_mut(index) {
+                        match result {
+                            Ok(outcome) => {
+                                entry.install_prepared = !apply;
+                                if apply { entry.install_ready = false; }
+                                entry.install_status = format!("{} · {} · {}{}", outcome.status, outcome.target_version, outcome.matched_hardware_id, outcome.backup.map(|path| format!(" · Backup: {}", path.display())).unwrap_or_default()).into();
+                            }
+                            Err(error) => entry.install_status = format!("{error}").into(),
+                        }
+                    }
+                    win.set_downloads(ModelRc::from(Rc::new(VecModel::from(st.downloads.clone()))));
+                    if apply {
+                        // The prior comparison may no longer reflect the installed version.
+                        st.comparisons.clear();
+                        st.latest_report = None;
+                        win.set_updates(ModelRc::from(Rc::new(VecModel::from(Vec::<UpdateRow>::new()))));
+                        win.set_available_updates_count(0);
+                        win.set_update_review(UpdateReview::default());
+                        win.set_update_check_summary("Installation attempted. Refreshing hardware.".into());
+                        drop(st);
+                        trigger_background_scan(win, rescan_state, default_db_path());
+                    }
+                });
+            });
         });
     }
 
@@ -630,7 +686,7 @@ fn trigger_background_scan(
     state: Arc<Mutex<AppState>>,
     db_path: std::path::PathBuf,
 ) {
-    if window.get_scanning() {
+    if window.get_scanning() || window.get_install_busy() {
         return;
     }
     window.set_scanning(true);
@@ -667,7 +723,7 @@ fn trigger_background_scan(
 }
 
 fn trigger_update_check(window: DriverAtlasWindow, state: Arc<Mutex<AppState>>) {
-    if window.get_checking_updates() {
+    if window.get_checking_updates() || window.get_install_busy() {
         return;
     }
     let (report, channel, intelligence_url, multi_monitor) = {
@@ -1054,8 +1110,10 @@ fn trigger_verified_download(
     cancel_flag: Arc<AtomicBool>,
     req: DownloadRequest,
     title: String,
+    instance_id: String,
+    version: Option<DriverVersion>,
 ) {
-    if window.get_downloading() {
+    if window.get_downloading() || window.get_install_busy() {
         return;
     }
 
@@ -1075,6 +1133,9 @@ fn trigger_verified_download(
                 sha256_hex: "".into(),
                 sha256_status: "".into(),
                 file_path: "".into(),
+                device_instance_id: instance_id.into(),
+                expected_version: version.map(|v| v.to_string()).unwrap_or_default().into(),
+                ..Default::default()
             },
         );
         let model = ModelRc::from(Rc::new(VecModel::from(st.downloads.clone())));
@@ -1157,6 +1218,9 @@ fn apply_download_result(row: &mut DownloadRow, result: DownloadResult) {
     .into();
     row.sha256_hex = result.sha256_hex.into();
     row.file_path = result.file_path.to_string_lossy().as_ref().into();
+    row.install_ready = matches!(result.signature_status, SignatureStatus::VerifiedVendor | SignatureStatus::VerifiedMicrosoft)
+        && result.file_path.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| extension.eq_ignore_ascii_case("cab"))
+        && !row.device_instance_id.is_empty() && !row.expected_version.is_empty();
 }
 
 fn comparison_to_update_row(cmp: &VersionComparison) -> UpdateRow {

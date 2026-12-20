@@ -88,6 +88,11 @@ export struct DownloadRow {
     sha256-hex: string,
     sha256-status: string,
     file-path: string,
+    device-instance-id: string,
+    expected-version: string,
+    install-ready: bool,
+    install-prepared: bool,
+    install-status: string,
 }
 
 export struct HistoryRow {
@@ -196,6 +201,7 @@ export component DriverAtlasWindow inherits Window {
     in-out property <[UpdateRow]> updates: [];
     in-out property <UpdateReview> update-review;
     in-out property <[DownloadRow]> downloads: [];
+    in-out property <bool> install-busy;
     in-out property <string> backup-path;
     in-out property <string> backup-status;
     in-out property <bool> backup-busy;
@@ -260,6 +266,7 @@ export component DriverAtlasWindow inherits Window {
     callback save-intelligence-settings(string, bool);
     callback download-requested(string);
     callback backup-action(string, string);
+    callback install-action(int, bool);
     callback cancel-download-requested();
     callback inspect-instance-requested(string);
     callback copy-hwid-requested();
@@ -1166,8 +1173,8 @@ export component DriverAtlasWindow inherits Window {
                     if root.downloads.length > 0 : SurfaceCard {
                         vertical-stretch: 1;
                         ListView {
-                            for dl in root.downloads : Rectangle {
-                                height: Theme.large-text ? 114px : 100px;
+                            for dl[index] in root.downloads : Rectangle {
+                                height: (Theme.large-text ? 114px : 100px) + (dl.install-ready ? 48px : 0px) + (dl.install-status != "" ? 72px : 0px);
                                 VerticalLayout {
                                     padding: 15px;
                                     spacing: 5px;
@@ -1179,6 +1186,12 @@ export component DriverAtlasWindow inherits Window {
                                     Text { text: dl.provider-label + "  ·  " + dl.progress-text; font-size: Theme.font-caption; color: Theme.on-surface-variant; overflow: elide; }
                                     if dl.sha256-status != "" : Text { text: "SHA-256: " + dl.sha256-status + "  ·  " + dl.sha256-hex; font-family: "Consolas"; font-size: Theme.font-caption; color: Theme.on-surface; overflow: elide; }
                                     if dl.file-path != "" : Text { text: dl.file-path; font-size: Theme.font-caption; color: Theme.on-surface-variant; overflow: elide; }
+                                    if dl.install-ready : HorizontalLayout {
+                                        spacing: 8px; alignment: start;
+                                        ActionButton { label: "Prepare installation"; enabled: !root.install-busy && !root.downloading && !root.scanning && !root.checking-updates && !root.backup-busy; clicked => { root.install-action(index, false); } }
+                                        if dl.install-prepared : ActionButton { label: "Back up and install"; primary: true; enabled: !root.install-busy && !root.downloading && !root.scanning && !root.checking-updates && !root.backup-busy; clicked => { root.install-action(index, true); } }
+                                    }
+                                    if dl.install-status != "" : Text { text: dl.install-status; font-size: Theme.font-caption; color: Theme.on-surface; wrap: word-wrap; }
                                 }
                                 Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.outline-variant; }
                             }

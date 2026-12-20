@@ -587,7 +587,7 @@ pub fn evaluate_device_candidates(
     let (state, reason) = match (&installed_version, &recommended_candidate) {
         (_, None) => {
             let has_unconfirmed_package = candidates.iter().any(|candidate| {
-                release_allowed(candidate) && !matches_device(candidate)
+                release_allowed(candidate) && (!matches_device(candidate) || candidate.version.is_none())
             });
             let state = if missing_driver {
                 RecommendationState::MissingDriver
@@ -716,8 +716,8 @@ fn candidate_suitability(
         None => 0,
     };
     (
-        oem_bonus + channel_preference(c, channel),
         hwid_tier,
+        oem_bonus + channel_preference(c, channel),
     )
 }
 

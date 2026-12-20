@@ -15,6 +15,8 @@ use windows::core::{BSTR, Interface};
 #[derive(Debug, Clone)]
 pub struct WuaDriverEntry {
     pub title: String,
+    pub driver_class: String,
+    pub release_channel: driveratlas_core::DriverReleaseChannel,
     pub hardware_id: String,
     pub manufacturer: String,
     pub model: String,
@@ -45,7 +47,7 @@ impl WuaProvider {
         }
     }
 
-    /// Queries the local Windows Update Agent (`IsInstalled=0 and Type='Driver'`) once
+    /// Queries the local Windows Update Agent (`IsInstalled=0 and IsHidden=0 and Type='Driver'`) once
     /// and returns all pending driver entries.
     pub fn fetch_pending_drivers(online: bool) -> Result<Vec<WuaDriverEntry>, ProviderError> {
         unsafe {
@@ -82,7 +84,7 @@ unsafe fn query_wua_inner(online: bool) -> Result<Vec<WuaDriverEntry>, ProviderE
     unsafe { searcher.SetOnline(online_flag) }
         .map_err(|e| ProviderError::Wua(format!("SetOnline: {e}")))?;
 
-    let query = BSTR::from("IsInstalled=0 and Type='Driver'");
+    let query = BSTR::from("IsInstalled=0 and IsHidden=0 and Type='Driver'");
     let search_res = unsafe { searcher.Search(&query) }
         .map_err(|e| ProviderError::Wua(format!("Search: {e}")))?;
 
@@ -107,6 +109,12 @@ unsafe fn query_wua_inner(online: bool) -> Result<Vec<WuaDriverEntry>, ProviderE
 fn extract_wua_entry(update: &IUpdate) -> Option<WuaDriverEntry> {
     let title = unsafe { update.Title() }.ok()?.to_string();
     let drv: IWindowsDriverUpdate = update.cast().ok()?;
+    let driver_class = unsafe { drv.DriverClass() }.ok().map(|value| value.to_string()).unwrap_or_default();
+    let release_channel = match unsafe { update.IsBeta() } {
+        Ok(value) if value.0 != 0 => driveratlas_core::DriverReleaseChannel::Beta,
+        Ok(_) => published_release_channel(&title),
+        Err(_) => driveratlas_core::DriverReleaseChannel::Unknown,
+    };
     let hardware_id = unsafe { drv.DriverHardwareID() }
         .ok()
         .map(|b| b.to_string())
@@ -147,6 +155,8 @@ fn extract_wua_entry(update: &IUpdate) -> Option<WuaDriverEntry> {
 
     Some(WuaDriverEntry {
         title,
+        driver_class,
+        release_channel,
         hardware_id,
         manufacturer,
         model,
@@ -217,6 +227,10 @@ impl DriverProvider for WuaProvider {
 
         let mut out = Vec::new();
         for entry in entries {
+            if entry.driver_class.eq_ignore_ascii_case("Firmware") || (matches!(entry.driver_class.to_ascii_lowercase().as_str(), "extension" | "softwarecomponent")
+                && !entry.driver_class.eq_ignore_ascii_case(&device.raw_class)) { continue; }
+            if !entry.driver_class.is_empty() && !device.raw_class.is_empty() && !device.raw_class.eq_ignore_ascii_case("Unknown")
+                && !entry.driver_class.eq_ignore_ascii_case(&device.raw_class) { continue; }
             if let Some(rank) = match_hwid_rank(
                 &device.hardware_ids,
                 &device.compatible_ids,
@@ -233,7 +247,7 @@ impl DriverProvider for WuaProvider {
                     size_bytes: entry.size_bytes,
                     expected_sha256: None,
                     package_type: DriverPackageType::GenericDch,
-                    release_channel: published_release_channel(&entry.title),
+                    release_channel: entry.release_channel,
                     supported_os: vec![ctx.system_info.os_summary()],
                     matched_hwid: Some(entry.hardware_id.clone()),
                     match_rank: Some(rank),
@@ -274,6 +288,8 @@ mod tests {
     fn offline_wua_matches_cached_entries_by_hwid() {
         let provider = WuaProvider::with_cached_entries(vec![WuaDriverEntry {
             title: "Intel Corporation - Net - 23.80.0.4".to_string(),
+            driver_class: "Net".into(),
+            release_channel: driveratlas_core::DriverReleaseChannel::Published,
             hardware_id: r"PCI\VEN_8086&DEV_51F0".to_string(),
             manufacturer: "Intel Corporation".to_string(),
             model: "Intel Wi-Fi 6E AX211".to_string(),

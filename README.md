@@ -153,3 +153,26 @@ ssh -t docker-host 'umask 077; mkdir -p "$HOME/driveratlas-intelligence/ai-secre
 ```
 
 The key directory is mounted read-only into the reviewer only. The worker waits for a key file and then starts the first bounded review batch. Do not put credentials in the source repository or dashboard. For a manual test with a configured key, run `python data/intelligence/ai_review.py --key-file <path> --limit 1 --interval-minutes 0`.
+
+## Driver workflow and recovery
+
+Driver checks cover vendor-specific PCI, USB, HDAUDIO, Intel audio, HID, SD, and OEM ACPI devices through Windows Update and the Microsoft Update Catalog, with direct Intel and NVIDIA discovery where available. Catalog candidates must match the package details, architecture and installed Windows family/build. NVIDIA model-only matches are cautioned, and Stable/Security exclude beta or unconfirmed release channels. When an Intelligence server is configured, the desktop queries the proposed driver version and presents relevant advisory evidence. The CLI check command accepts `--server` for the same feature. Older exact matching packages are shown for recovery consideration; this alone does not establish their stability. Firmware packages are outside the driver installer.
+
+Downloads validate official HTTPS URLs through redirects, expected SHA-256 when supplied, length, and the Windows Authenticode chain with online revocation checks before publishing a file. Repeated downloads never overwrite different existing content. A computed digest is distinct from a source-published checksum. Verified CAB, EXE and MSI downloads are supported; executable vendor installers are available for manual use, while the controlled installer accepts signed CAB/INF packages only.
+
+The desktop Backup page exports third-party Driver Store packages to a new directory and verifies its SHA-256 inventory. The corresponding CLI commands are `backup` and `restore`. Restore defaults to integrity verification; `--apply` stages the signed INF packages in the Driver Store. This is separate from device installation. Backup and recovery use the Windows PnPUtil and SetupAPI mechanisms, and staging still requires Windows to validate each package's catalog. Backup verification detects modified, missing and extra files.
+
+The desktop Downloads page provides a two-step installation action for a signed CAB associated with a discovered device and exact Windows driver version. The prepare step validates the matching INF and platform, while the explicit install step creates a recovery backup, stages the signed package, rechecks exact hardware compatibility and installs it on the selected device instance. It reports the observed driver version, Windows device health and whether reboot is required. It never automatically reboots or removes driver packages. Vendor EXE/MSI installers are not launched by this workflow.
+
+PowerShell CLI examples (the actual driver operations require an elevated terminal; omit `--apply` to preview installation, rollback and recovery):
+
+```powershell
+# Export the third-party Driver Store; --inf oem42.inf exports just one OEM package
+ driveratlas backup --out C:\DriverAtlas\backup
+ driveratlas restore --backup C:\DriverAtlas\backup
+ driveratlas install --device '<exact device instance ID>' --package 'C:\Drivers\driver.cab' --version '32.0.101.9261' --sha256 '<64-digit SHA-256>'
+ driveratlas rollback --device '<exact device instance ID>'
+ driveratlas recover --device '<exact device instance ID>' --backup 'C:\DriverAtlas\backup' --version '<prior four-part version>'
+```
+
+A reviewed plan must be followed by an explicit `--apply` when the user is ready. `recover` checks the entire backup manifest and selects an exact signed previous INF; Windows' native `rollback` selects the retained previous driver. Both safeguard the existing third-party Driver Store before changing the device. Driver operations may require a restart or OEM-supplied packages. The installation and recovery code has been compiled and its non-mutating logic tested, but live device installation, native backup export and restoration require deliberate testing on a suitable Windows machine.

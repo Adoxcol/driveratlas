@@ -12,4 +12,4 @@ pub use scanner::{
 };
 pub use sysinfo::{collect_system_info, parse_smbios_strings};
 
-pub use driver_store::{system_tool, verify_inf_signature};
+pub use driver_store::{system_tool, verify_inf_signature, InfMatch, inspect_matching_inf, published_inf, install_published_inf, rollback_device};

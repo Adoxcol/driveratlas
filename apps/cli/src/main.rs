@@ -1,11 +1,12 @@
 use clap::{Parser, Subcommand};
-use driveratlas_core::{DeviceClass, ProviderId, RecommendationChannel};
+use driveratlas_core::{DeviceClass, DriverVersion, ProviderId, RecommendationChannel};
 use driveratlas_providers::backup::{default_backup_dir, export_driver_backup, verify_backup, restore_backup_to_store};
 use driveratlas_providers::downloader::{DownloadRequest, default_downloads_dir, download_and_verify};
 use driveratlas_providers::intelligence_client::{
     IntelligenceClient, IntelligenceQueryPayload, infer_device_provider_id, check_update_reputation,
 };
 use driveratlas_providers::registry::ProviderRegistry;
+use driveratlas_providers::installation::{InstallRequest, install_driver, rollback_selected_device};
 use driveratlas_reputation::{HardwareProfile, ReputationAssessment};
 use driveratlas_storage::{LocalStore, default_db_path};
 use driveratlas_win_hw::{
@@ -101,6 +102,49 @@ enum Commands {
         #[arg(long)]
         backup: PathBuf,
         /// Stage the verified packages in the Driver Store; default is verification only
+        #[arg(long)]
+        apply: bool,
+    },
+    /// Preview or explicitly install a signed CAB/INF on one exact device instance
+    Install {
+        #[arg(long)]
+        device: String,
+        #[arg(long)]
+        package: PathBuf,
+        /// Expected Windows four-part driver version
+        #[arg(long)]
+        version: String,
+        /// Required SHA-256 for a signed CAB; optional for local signed INF
+        #[arg(long)]
+        sha256: Option<String>,
+        /// New backup directory (defaults to a timestamped DriverAtlas backup)
+        #[arg(long)]
+        backup: Option<PathBuf>,
+        /// Explicitly authorize device installation after validation and backup
+        #[arg(long)]
+        apply: bool,
+    },
+    /// Recover one exact previous driver from an integrity-verified backup
+    Recover {
+        #[arg(long)]
+        device: String,
+        #[arg(long)]
+        backup: PathBuf,
+        /// Exact previous Windows driver version
+        #[arg(long)]
+        version: String,
+        /// Destination for a safeguard backup of the current Driver Store
+        #[arg(long)]
+        safeguard: Option<PathBuf>,
+        #[arg(long)]
+        apply: bool,
+    },
+    /// Preview or roll back a specific device using Windows' retained prior driver
+    Rollback {
+        #[arg(long)]
+        device: String,
+        #[arg(long)]
+        backup: Option<PathBuf>,
         #[arg(long)]
         apply: bool,
     },
@@ -464,6 +508,34 @@ fn main() {
             match result {
                 Ok(count) => println!("{}: {count} INF packages", if apply { "Staged in Driver Store" } else { "Backup integrity verified" }),
                 Err(error) => { eprintln!("Backup verification/recovery failed: {error}"); std::process::exit(1); }
+            }
+        }
+        Commands::Install { device, package, version, sha256, backup, apply } => {
+            let expected_version = match version.parse::<DriverVersion>() {
+                Ok(parsed) if version.split('.').count() == 4 => parsed,
+                _ => { eprintln!("Provide the exact four-part Windows driver version"); std::process::exit(1); }
+            };
+            let request = InstallRequest { device_instance_id: device, package, expected_sha256: sha256, expected_version, backup_dir: backup, from_backup: false };
+            match install_driver(&request, apply) {
+                Ok(outcome) => println!("{}", serde_json::to_string_pretty(&outcome).expect("serializable installation result")),
+                Err(error) => { eprintln!("Driver installation failed: {error}"); std::process::exit(1); }
+            }
+        }
+        Commands::Recover { device, backup, version, safeguard, apply } => {
+            let expected_version = match version.parse::<DriverVersion>() {
+                Ok(parsed) if version.split('.').count() == 4 => parsed,
+                _ => { eprintln!("Provide the exact four-part previous driver version"); std::process::exit(1); }
+            };
+            let request = InstallRequest { device_instance_id: device, package: backup, expected_sha256: None, expected_version, backup_dir: safeguard, from_backup: true };
+            match install_driver(&request, apply) {
+                Ok(outcome) => println!("{}", serde_json::to_string_pretty(&outcome).expect("serializable recovery result")),
+                Err(error) => { eprintln!("Driver recovery failed: {error}"); std::process::exit(1); }
+            }
+        }
+        Commands::Rollback { device, backup, apply } => {
+            match rollback_selected_device(&device, backup.as_deref(), apply) {
+                Ok(outcome) => println!("{outcome}"),
+                Err(error) => { eprintln!("Device rollback failed: {error}"); std::process::exit(1); }
             }
         }
         Commands::Intelligence {
