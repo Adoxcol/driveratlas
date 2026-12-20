@@ -1,0 +1,102 @@
+[
+  {
+    "candidate_id": "7be8e544f82149b1536a3c6d",
+    "status": "approved",
+    "source_url": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-11-2.html",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Codex verified the issue in the Fixed Issues section of AMD 26.11.2 and agrees with Gemini. The previously verified official installer hash matches the retained archive. Its Display2 branch INF records 32.0.21045.29003 and resolves PCI\\VEN_1002&DEV_731F&SUBSYS_19031028&REV_C1 to AMD Radeon RX 5700 XT; its catalog signature is valid. Scope limited to this exact PCI subsystem and revision.",
+    "package_evidence": {
+      "package_sha256": "d110847beac0a0f7356104531ebae119c0140ab16bbbf0bdf596fbc71a29e36b",
+      "inf_path": "Packages/Drivers/Display2/WT6A_INF/u0206089.inf",
+      "inf_sha256": "d611f1c89ffd0a219c1d9bf70173440774581f2c3647ccbd3d3845ed9d8ded34",
+      "catalog_path": "Packages/Drivers/Display2/WT6A_INF/u0206089.cat",
+      "catalog_sha256": "eb0e0135aac177b47a146b56db1010bbf4acdafd52214b07c25d26abf0bc26f8",
+      "catalog_signature": "Valid",
+      "catalog_signer": "Microsoft Windows Hardware Compatibility Publisher",
+      "driver_ver": "11/17/2026, 32.0.21045.29003",
+      "models_section": "ATI.Mfg.NTamd64.10.0.1..19044",
+      "hardware_id": "PCI\\VEN_1002&DEV_731F&SUBSYS_19031028&REV_C1",
+      "model_string_key": "AMD731F.6"
+    },
+    "report": {
+      "provider": "Amd",
+      "driver_version": "32.0.21045.29003",
+      "hardware_vendor_id": "1002",
+      "hardware_device_id": "731F",
+      "subsys_id": "19031028",
+      "hardware_revision": "C1",
+      "hardware_model": "AMD Radeon RX 5700 XT",
+      "configuration": "War Thunder gameplay",
+      "published_on": "2026-11-18",
+      "source_kind": "OfficialErrata",
+      "source_url": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-11-2.html",
+      "category": "GamingCrash",
+      "severity": "Medium",
+      "resolved": true,
+      "summary": "AMD documents a fix for intermittent driver timeouts in War Thunder on RX 5000 graphics. The signed display INF confirms this exact RX 5700 XT hardware scope."
+    }
+  },
+  {
+    "candidate_id": "7ce8cd72f484b419e81d0f2f",
+    "status": "approved",
+    "source_url": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-11-2.html",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Codex verified the issue in the Fixed Issues section of AMD 26.11.2 and agrees with Gemini. The previously verified official installer hash matches the retained archive. Its Display2 branch INF records 32.0.21045.29003 and resolves PCI\\VEN_1002&DEV_73FF&SUBSYS_50231028&REV_C1 to AMD Radeon RX 6600 XT; its catalog signature is valid. Scope limited to this exact PCI subsystem and revision.",
+    "package_evidence": {
+      "package_sha256": "d110847beac0a0f7356104531ebae119c0140ab16bbbf0bdf596fbc71a29e36b",
+      "inf_path": "Packages/Drivers/Display2/WT6A_INF/u0206089.inf",
+      "inf_sha256": "d611f1c89ffd0a219c1d9bf70173440774581f2c3647ccbd3d3845ed9d8ded34",
+      "catalog_path": "Packages/Drivers/Display2/WT6A_INF/u0206089.cat",
+      "catalog_sha256": "eb0e0135aac177b47a146b56db1010bbf4acdafd52214b07c25d26abf0bc26f8",
+      "catalog_signature": "Valid",
+      "catalog_signer": "Microsoft Windows Hardware Compatibility Publisher",
+      "driver_ver": "11/17/2026, 32.0.21045.29003",
+      "models_section": "ATI.Mfg.NTamd64.10.0.1..19044",
+      "hardware_id": "PCI\\VEN_1002&DEV_73FF&SUBSYS_50231028&REV_C1",
+      "model_string_key": "AMD73FF.1"
+    },
+    "report": {
+      "provider": "Amd",
+      "driver_version": "32.0.21045.29003",
+      "hardware_vendor_id": "1002",
+      "hardware_device_id": "73FF",
+      "subsys_id": "50231028",
+      "hardware_revision": "C1",
+      "hardware_model": "AMD Radeon RX 6600 XT",
+      "configuration": "PETAFAB: Bot Invasion launch",
+      "published_on": "2026-11-18",
+      "source_kind": "OfficialErrata",
+      "source_url": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-11-2.html",
+      "category": "GamingCrash",
+      "severity": "Medium",
+      "resolved": true,
+      "summary": "AMD lists a fix for a game launch failure in PETAFAB: Bot Invasion on RX 6000 graphics. The signed display INF confirms this exact RX 6600 XT hardware scope."
+    }
+  },
+  {
+    "candidate_id": "77ce4f2216c504143fa0a731",
+    "status": "deferred",
+    "source_url": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-12-1.html",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Codex confirmed Delta Force driver timeout is listed as fixed for RX 7000 in AMD 26.12.1. Agree with Gemini on the vendor documentation. The notes list Windows Driver Store versions 32.0.32031.5009 and 32.0.21045.35002. Existing signed 26.11.2 INF evidence does not establish the 26.12.1 branch and exact PCI mapping; the Catalog compatibility corpus has no signed matching release. Defer until 26.12.1 package and hardware mapping are verified."
+  },
+  {
+    "candidate_id": "7a0b546b488e64b9bc712ae0",
+    "status": "deferred",
+    "source_url": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-12-1.html",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Codex confirmed Crimson Desert launch failure is listed as fixed for RX 6000 in AMD 26.12.1. Agree with Gemini on the vendor documentation. The notes list Windows Driver Store versions 32.0.32031.5009 and 32.0.21045.35002. Existing signed 26.11.2 INF evidence does not establish the 26.12.1 branch and exact PCI mapping; the Catalog compatibility corpus has no signed matching release. Defer until 26.12.1 package and hardware mapping are verified."
+  },
+  {
+    "candidate_id": "7f1a4757b930753b581cc471",
+    "status": "deferred",
+    "source_url": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-12-1.html",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Codex confirmed OBS streaming driver timeout is listed as fixed for RX 7000 in AMD 26.12.1. Agree with Gemini on the vendor documentation. The notes list Windows Driver Store versions 32.0.32031.5009 and 32.0.21045.35002. Existing signed 26.11.2 INF evidence does not establish the 26.12.1 branch and exact PCI mapping; the Catalog compatibility corpus has no signed matching release. Defer until 26.12.1 package and hardware mapping are verified."
+  }
+]
