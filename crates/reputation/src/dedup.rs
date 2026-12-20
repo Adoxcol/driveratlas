@@ -55,6 +55,7 @@ pub fn deduplicate_reports(reports: &[EvidenceReport]) -> Vec<EvidenceReport> {
                     existing.id.clone_from(&r.id);
                     existing.source_url = r.source_url.clone();
                     existing.published_on.clone_from(&r.published_on);
+                    existing.workaround.clone_from(&r.workaround);
                 }
                 if r.severity > existing.severity {
                     existing.severity = r.severity;

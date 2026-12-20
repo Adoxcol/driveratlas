@@ -265,6 +265,8 @@ pub struct EvidenceLink {
     pub applicability: Applicability,
     #[serde(default)]
     pub scope_label: String,
+    #[serde(default)]
+    pub workaround: Option<String>,
     pub resolved: bool,
     pub corroboration_count: u32,
 }

@@ -116,6 +116,8 @@ export struct IntelligenceRow {
 
 export struct IntelligenceEvidenceRow {
     status: string,
+    confidence: string,
+    workaround: string,
     summary: string,
     scope: string,
     source-label: string,
@@ -129,8 +131,10 @@ component IntelligenceEvidenceCard inherits SurfaceCard {
         padding: 14px;
         spacing: 8px;
         SectionTitle { text: evidence.status; }
+        ColumnLabel { text: evidence.confidence; wrap: word-wrap; }
         if evidence.scope != "" : ColumnLabel { text: evidence.scope; wrap: word-wrap; }
         Text { text: evidence.summary; color: Theme.on-surface; font-size: Theme.font-body; wrap: word-wrap; }
+        if evidence.workaround != "" : Text { text: "Reported workaround: " + evidence.workaround; color: Theme.on-surface; font-size: Theme.font-body; wrap: word-wrap; }
         HorizontalLayout {
             spacing: 12px;
             ColumnLabel { text: evidence.source-label; horizontal-stretch: 1; }
@@ -196,6 +200,7 @@ export component DriverAtlasWindow inherits Window {
     in-out property <[IntelligenceRow]> intelligence-rows: [];
     in-out property <[IntelligenceEvidenceRow]> intelligence-evidence: [];
     in-out property <[IntelligenceEvidenceRow]> intelligence-resolved: [];
+    in-out property <[IntelligenceEvidenceRow]> intelligence-community: [];
     in-out property <[IntelligenceEvidenceRow]> intelligence-other: [];
     in-out property <string> intelligence-evidence-title;
     private property <string> intelligence-score-details;
@@ -311,6 +316,7 @@ export component DriverAtlasWindow inherits Window {
     function close-intelligence-evidence() {
         root.intelligence-evidence = [];
         root.intelligence-resolved = [];
+        root.intelligence-community = [];
         root.intelligence-other = [];
         root.intelligence-evidence-title = "";
         root.show-resolved-issues = false;
@@ -1090,9 +1096,19 @@ export component DriverAtlasWindow inherits Window {
                                     font-size: Theme.font-body;
                                     wrap: word-wrap;
                                 }
+                                if root.intelligence-evidence.length > 0 : SectionTitle { text: "Documented issues and outcomes"; }
                                 for item in root.intelligence-evidence : IntelligenceEvidenceCard {
                                     evidence: item;
                                     open-source(url) => { root.open-intelligence-source(url); }
+                                }
+                                if root.intelligence-community.length > 0 : VerticalLayout {
+                                    spacing: 8px;
+                                    SectionTitle { text: "Community reports (" + root.intelligence-community.length + ")"; }
+                                    ColumnLabel { text: "Reported experiences for this driver version. Driver causation is unverified."; wrap: word-wrap; }
+                                    for item in root.intelligence-community : IntelligenceEvidenceCard {
+                                        evidence: item;
+                                        open-source(url) => { root.open-intelligence-source(url); }
+                                    }
                                 }
                                 if root.intelligence-resolved.length > 0 : VerticalLayout {
                                     spacing: 10px;

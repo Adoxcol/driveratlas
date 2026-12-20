@@ -85,6 +85,7 @@ pub fn assess_driver(
             published_on: c.published_on.clone(),
             applicability,
             scope_label,
+            workaround: c.workaround.clone(),
             resolved: c.resolved,
             corroboration_count: c.corroboration_count,
         });
@@ -395,6 +396,7 @@ mod tests {
         );
         report.os_family = Some(WindowsFamily::Windows10);
         report.published_on = Some("2026-12-01".to_string());
+        report.workaround = Some("Restart installer after reboot".to_string());
 
         for (build, applicability, recommendation) in [
             (Some("19045.1234"), Applicability::MatchesProfile, RecommendationState::UseCaution),
@@ -413,6 +415,7 @@ mod tests {
             assert_eq!(evidence.scope_label, "Windows 10");
             assert_eq!(evidence.source_url, report.source_url);
             assert_eq!(evidence.published_on, report.published_on);
+            assert_eq!(evidence.workaround, report.workaround);
         }
 
         report.configuration = Some("Example peripheral".to_string());

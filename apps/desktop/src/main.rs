@@ -244,10 +244,13 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(assessment) = state.assessments.get(instance_id.as_str()) else { return; };
             let mut relevant = Vec::new();
             let mut resolved = Vec::new();
+            let mut community = Vec::new();
             let mut other = Vec::new();
             for item in &assessment.evidence {
                 let rows = if item.applicability == Applicability::OtherConfiguration {
                     &mut other
+                } else if item.source_kind == driveratlas_reputation::SourceKind::ForumReport {
+                    &mut community
                 } else if item.resolved {
                     &mut resolved
                 } else {
@@ -256,6 +259,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 rows.push(intelligence_evidence_row(item));
             }
             win.set_intelligence_evidence(ModelRc::from(Rc::new(VecModel::from(relevant))));
+            win.set_intelligence_community(ModelRc::from(Rc::new(VecModel::from(community))));
             win.set_intelligence_resolved(ModelRc::from(Rc::new(VecModel::from(resolved))));
             win.set_intelligence_other(ModelRc::from(Rc::new(VecModel::from(other))));
         });
@@ -716,6 +720,12 @@ fn intelligence_evidence_row(item: &EvidenceLink) -> IntelligenceEvidenceRow {
     } else {
         "Known issue"
     };
+    let evidence_confidence = match item.source_kind {
+        driveratlas_reputation::SourceKind::ForumReport => "Unverified community evidence",
+        driveratlas_reputation::SourceKind::OfficialErrata | driveratlas_reputation::SourceKind::SecurityAdvisory => "Official documentation",
+        driveratlas_reputation::SourceKind::ReproducedBug => "Reproduced evidence",
+        driveratlas_reputation::SourceKind::VerifiedTelemetry => "Verified outcome evidence",
+    };
     let mut source = vec![item.source_kind.label()];
     let url = evidence_source_url(&item.source_url);
     source.extend(url.as_ref().and_then(url::Url::host_str));
@@ -726,7 +736,9 @@ fn intelligence_evidence_row(item: &EvidenceLink) -> IntelligenceEvidenceRow {
         .collect::<Vec<_>>()
         .join(" · ");
     IntelligenceEvidenceRow {
-        status: status.into(),
+        status: format!("{status} · {}", item.category.label()).into(),
+        confidence: evidence_confidence.into(),
+        workaround: item.workaround.as_deref().unwrap_or_default().into(),
         summary: item.summary.as_str().into(),
         scope: scope.into(),
         source_label: source.join(" · ").into(),
