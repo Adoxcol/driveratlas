@@ -15,7 +15,7 @@ from community_monitor import NoRedirect, forum_url_allowed, issue_url_allowed
 from monitor import ROOT, MAX_BYTES, save_json
 from review import decisions, load_drafts, validate_report
 
-MODEL = "gemini-3.8-flash"
+MODEL = "gemini-3.5-flash-lite"
 REVIEW_VERSION = 1
 LABELS = {"recommend_review", "reject", "insufficient_evidence"}
 FIELDS = ("recommendation", "reason", "provider", "driver_version", "hardware_model", "configuration", "os_family",
