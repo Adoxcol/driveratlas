@@ -176,3 +176,7 @@ PowerShell CLI examples (the actual driver operations require an elevated termin
 ```
 
 A reviewed plan must be followed by an explicit `--apply` when the user is ready. `recover` checks the entire backup manifest and selects an exact signed previous INF; Windows' native `rollback` selects the retained previous driver. Both safeguard the existing third-party Driver Store before changing the device. Driver operations may require a restart or OEM-supplied packages. The installation and recovery code has been compiled and its non-mutating logic tested, but live device installation, native backup export and restoration require deliberate testing on a suitable Windows machine.
+
+## Driver compatibility regression corpus
+
+The [verified compatibility evidence](data/compatibility/README.md) contains nine source-reviewed Microsoft Update Catalog packages across AMD, Intel, NVIDIA, Realtek, Qualcomm, and MediaTek, with exact hardware and platform scopes. Five downloaded CABs have matching published SHA-256 hashes, valid signatures, and matching signed INF/catalog evidence. The offline provider regression tests use source-derived fixtures to verify discovery, matching, Windows restrictions, and download metadata without touching installed drivers.

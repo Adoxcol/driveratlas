@@ -1,0 +1,27 @@
+# Driver compatibility evidence
+
+This is a reproducible offline regression corpus built from Microsoft Update Catalog metadata and signed package inspection on 2026-12-20. It records specific package versions and hardware identifiers, rather than a general claim that a hardware family supports a driver. The snapshots are dated examples, not a claim that each version is the newest release.
+
+## Source-reviewed packages
+
+| Device or family | Driver version | Scope | Evidence | Source |
+| --- | --- | --- | --- | --- |
+| AMD Radeon graphics (`DEV_744C`) | 32.0.21045.1000 | Subsystem `00441028`, revision C8, Windows 11 24H2+ | Catalog metadata | [Details](https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=bd850369-82bd-4b40-8337-00dfb24eb717) |
+| AMD SMBUS | 2.0.0.29 | `VEN_1022&DEV_790B`, ASUS-submitted, Windows 11 24H2+ | CAB, matching signed INF/catalog | [Details](https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=7b552c09-2480-4229-937c-1ebb446b56e1) |
+| Intel Wireless-AC 9560 | 24.40.0.4 | `DEV_51F0&SUBSYS_00308086`, Windows 11 22H2+ | CAB, matching signed INF/catalog | [Details](https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=a23117b0-fedb-4a87-ba99-78895f4297c4) |
+| NVIDIA graphics | 32.0.16.1724 | `DEV_2786&SUBSYS_513A1028`, Windows 11 24H2+ | Catalog metadata | [Details](https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=96af5e5c-db0e-4b6e-b2d3-cc47891e14cd) |
+| Realtek 2.5GbE | 1125.30.508.2026 | Subsystem `0A6E1028`, revision 05, Windows 11 24H2+ | CAB, matching signed INF/catalog | [Details](https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=dd312322-a58a-4484-8f73-9c880b395b1b) |
+| Qualcomm FastConnect 6900 | 2.0.0.1400 | `DEV_1103&SUBSYS_E0BB105B`, HP-submitted, Windows 11 25H2+ | CAB, matching signed INF/catalog | [Details](https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=4e20c035-4766-4c93-bbc4-df526588fd91) |
+| MediaTek RZ616 Bluetooth | 1.1146.2.576 | `VID_0E8D&PID_0616&MI_00`, ASUS-submitted, Windows 11 22H2+ | CAB, matching signed INF/catalog | [Details](https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=a4833e21-c5ff-4a94-be37-034f95037dee) |
+| Intel graphics | 32.0.101.8509 | `VEN_8086&DEV_E20B`, Windows 11 24H2+, mixed client/server publication | Catalog metadata | [Details](https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=b0cc7d27-7095-40d0-909c-a2f9afcf5424) |
+| Intel legacy listing | 23.100.0.4 | `DEV_51F0&SUBSYS_00908086`, Windows 10 1809+ | Catalog details recover the missing search version | [Details](https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=10127681-0802-46af-87e2-345947c268af) |
+
+The [catalog-packages.json](catalog-packages.json) corpus retains source and search record URLs, source SHA-256 hashes, package IDs, exact listed hardware IDs, platform targets, publisher/provider names, compact source-derived HTML fixtures and the published package URL/digest. Five CAB files were downloaded to a temporary directory; each was checked against Microsoft's published SHA-256 and returned a valid Windows Authenticode signature. The extracted matching AMD64 Models rows, DriverVer values, INF hashes, catalog hashes and valid catalog signer details are retained. For the remaining four packages, `package_bytes_verified` is false and the verification level is `catalog_metadata`. The source lists the exact version even when its search row reports `n/a`.
+
+Catalog publication targets and INF Models sections are both relevant for compatibility. INF sections may support an earlier build than the package's Catalog targeting declaration. DriverAtlas uses the Catalog's stated Windows product/build restrictions for discovery and Windows' native INF compatibility selection before a device installation. OEM publisher names alone do not establish an exact subsystem match. None of these records represents a completed installation, a demonstrated stability outcome, or an Intelligence issue report. See the official [driver selection process](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/overview-of-the-driver-selection-process) and [Windows release information](https://learn.microsoft.com/windows/release-health/supported-versions-windows-client).
+
+Previous signed-package evidence remains in the existing [AMD release pilot](../intelligence/amd-adrenalin-26.11.2.md), [Intel BE200 pilot](../intelligence/intel-wifi-24.80.0.md), and [Realtek USB revision-specific pilot](../intelligence/realtek-usb-cve-2022-21742.md). These earlier checks are additional evidence with their original scope and date, and are not counted as newly downloaded packages.
+
+## Offline validation
+
+`cargo test -p driveratlas-providers --locked public_catalog_fixtures` executes the actual search parser, the package detail and hardware/architecture matcher, Windows family/build checks, the recommendation evaluator, and the Catalog download dialog parser. The fixtures assert recovery of a missing search version, exact advertised byte counts, publisher provenance, and rejection of mismatched subsystem/revision/interface, device class, operating system, architecture, update ID, and version. No network requests, application launch or driver installation occur during these tests. Package files are not distributed with the repository; the recorded URLs and hashes allow deliberate verification later.

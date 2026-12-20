@@ -124,7 +124,10 @@ impl MicrosoftCatalogProvider {
             let size_raw = cells[6].text().collect::<String>().trim().to_string();
 
             let version = (version_raw.split('.').count() == 4).then(|| version_raw.parse::<DriverVersion>().ok()).flatten();
-            let size_bytes = parse_human_size(&size_raw);
+            // Current Catalog rows append a hidden exact byte count to the visible MB/KB label.
+            let size_bytes = cells[6].select(&Selector::parse("[id$=\"_originalSize\"]").expect("valid selector"))
+                .next().and_then(|element| element.text().collect::<String>().trim().parse::<u64>().ok())
+                .or_else(|| parse_human_size(&size_raw));
 
             let details_url = update_id.map(|uid| {
                 format!(
@@ -231,7 +234,13 @@ fn confirm_candidate_details(html: &str, candidate: &mut DriverCandidate, device
         return Err(ProviderError::Parse("Catalog search and package versions disagree".into()));
     }
     let driver_class = field(&document, "#ScopedViewHandler_driverClass").unwrap_or_default().to_ascii_lowercase();
-    if driver_class.contains("firmware") || (driver_class.contains("extension") && !device.raw_class.eq_ignore_ascii_case("Extension"))
+    let class_mismatch = match driver_class.as_str() {
+        "video" => !matches!(device.class, DeviceClass::Gpu | DeviceClass::Unknown),
+        "networking" => !matches!(device.class, DeviceClass::Network | DeviceClass::Unknown),
+        "multimedia" => !matches!(device.class, DeviceClass::Audio | DeviceClass::Unknown),
+        _ => false,
+    };
+    if class_mismatch || driver_class.contains("firmware") || (driver_class.contains("extension") && !device.raw_class.eq_ignore_ascii_case("Extension"))
         || (driver_class.contains("softwarecomponent") && !device.raw_class.eq_ignore_ascii_case("SoftwareComponent")) {
         return Err(ProviderError::Parse("Catalog package driver class does not match selected device".into()));
     }
@@ -382,7 +391,7 @@ fn catalog_os_matches(products: &[String], os: &str, build: &str) -> bool {
     let Ok(build) = build.split('.').next().unwrap_or_default().parse::<u32>() else { return false; };
     products.iter().flat_map(|product| split_products(product)).any(|product| {
         let product = product.to_ascii_lowercase();
-        if !product.starts_with("windows") || product.contains("server") { return false; }
+        if !product.starts_with("windows") || product.contains("server") || product.contains("for testing") { return false; }
         let is_s_mode = product.starts_with("windows 11 client s") || product.starts_with("windows 10 s");
         if is_s_mode && !os.to_ascii_lowercase().contains("s mode") { return false; }
         let family_matches = (windows11 && (product.contains("windows 11") || product.contains("windows 10 and later")))
@@ -397,7 +406,11 @@ fn catalog_os_matches(products: &[String], os: &str, build: &str) -> bool {
             let Some((_, minimum)) = versions.iter().find(|(label, _)| *label == version) else { return false; };
             return if product.contains("and later") { build >= *minimum } else { build == *minimum };
         }
-        if product.contains("vibranium") { return build >= 19041; }
+        // Legacy Catalog labels sometimes use the Windows 10 release name.
+        let named_releases = [("anniversary update", 14393), ("fall creators update", 16299), ("creators update", 15063),
+            ("april 2018 update", 17134), ("october 2018 update", 17763), ("may 2019 update", 18362), ("november 2019 update", 18363),
+            ("vibranium", 19041)];
+        if let Some((_, minimum)) = named_releases.iter().find(|(name, _)| product.contains(name)) { return build >= *minimum; }
         // Unversioned Windows 10 and 11 product categories still declare their family.
         true
     })
@@ -494,6 +507,171 @@ impl DriverProvider for MicrosoftCatalogProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[derive(serde::Deserialize)]
+    struct VerifiedCatalogCorpus { sources: Vec<VerifiedCatalogFixture> }
+
+    #[derive(serde::Deserialize)]
+    struct VerifiedCatalogFixture {
+        id: String,
+        device_class: DeviceClass,
+        update_id: String,
+        source_url: String,
+        search_hardware_id: String,
+        sample_hardware_id: String,
+        supported_hardware_ids: Vec<String>,
+        publisher: String,
+        driver_provider: String,
+        version: String,
+        version_date: String,
+        listing_version: String,
+        listing_size_bytes: u64,
+        expected_windows_family: String,
+        expected_windows_minimum_build: u32,
+        search_html: String,
+        details_html: String,
+        package: VerifiedPackageFixture,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct VerifiedPackageFixture {
+        level: String,
+        expected_sha256: String,
+        download_url: String,
+        download_dialog_html: String,
+        package_bytes_verified: bool,
+        actual_sha256: Option<String>,
+        cab_signature: Option<String>,
+        bytes: Option<u64>,
+        #[serde(default)]
+        inf_evidence: Vec<VerifiedInfFixture>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct VerifiedInfFixture {
+        normalized_driver_version: String,
+        models_section: String,
+        hardware_id: String,
+        inf_sha256: String,
+        catalog: VerifiedSignatureFixture,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct VerifiedSignatureFixture { status: String, sha256: String }
+
+    fn catalog_fixtures() -> Vec<VerifiedCatalogFixture> {
+        serde_json::from_str::<VerifiedCatalogCorpus>(include_str!("../../../data/compatibility/catalog-packages.json")).unwrap().sources
+    }
+
+    fn fixture_device(fixture: &VerifiedCatalogFixture) -> DeviceRecord {
+        serde_json::from_value(serde_json::json!({
+            "instance_id": format!("{}\\fixture-instance", fixture.sample_hardware_id),
+            "friendly_name": fixture.id, "description": "Public compatibility fixture", "class": fixture.device_class,
+            "raw_class": "", "manufacturer": fixture.driver_provider,
+            "hardware_ids": [fixture.sample_hardware_id], "compatible_ids": [],
+            "inf_path": "oem1.inf", "extended_infs": [], "package_type": "GenericDch",
+            "signature_status": "Unknown", "is_present": true, "has_problem": false,
+            "driver_version": [1, 0, 0, 0],
+        })).unwrap()
+    }
+
+    fn fixture_system(fixture: &VerifiedCatalogFixture) -> SystemInfo {
+        serde_json::from_value(serde_json::json!({
+            "os_name": fixture.expected_windows_family, "display_version": "", "build_number": fixture.expected_windows_minimum_build.to_string(), "ubr": 0,
+            "architecture": "x86_64", "system_manufacturer": "", "system_product": "", "baseboard_manufacturer": "", "baseboard_product": "", "is_oem_system": false
+        })).unwrap()
+    }
+
+    fn listed_candidate(fixture: &VerifiedCatalogFixture) -> DriverCandidate {
+        let candidates = MicrosoftCatalogProvider::parse_search_html(&fixture.search_html, &fixture.search_hardware_id, None).unwrap();
+        assert_eq!(candidates.len(), 1, "{}", fixture.id);
+        candidates.into_iter().next().unwrap()
+    }
+
+    #[test]
+    fn public_catalog_fixtures_prove_package_version_and_matching_scope() {
+        let fixtures = catalog_fixtures();
+        assert_eq!(fixtures.len(), 9);
+        let mut signed = 0;
+        for fixture in &fixtures {
+            let mut candidate = listed_candidate(fixture);
+            let device = fixture_device(fixture);
+            let system = fixture_system(fixture);
+            assert_eq!(candidate.release_notes_url.as_deref(), Some(fixture.source_url.as_str()));
+            assert_eq!(candidate.size_bytes, Some(fixture.listing_size_bytes), "{}", fixture.id);
+            assert!(candidate.match_rank.is_none(), "search alone is not proof");
+            if fixture.listing_version == "n/a" { assert!(candidate.version.is_none()); }
+            let initial = candidate.clone();
+            confirm_candidate_details(&fixture.details_html, &mut candidate, &device, &system).unwrap_or_else(|error| panic!("{}: {error}", fixture.id));
+            let expected_version = fixture.version.parse::<DriverVersion>().unwrap();
+            assert_eq!(candidate.version, Some(expected_version));
+            assert_eq!(candidate.release_date.as_deref(), Some(fixture.version_date.as_str()));
+            assert_eq!(candidate.matched_hwid.as_deref(), Some(fixture.sample_hardware_id.as_str()));
+            assert_eq!(candidate.package_publisher.as_deref(), Some(fixture.publisher.as_str()));
+            assert_eq!(candidate.package_driver_provider.as_deref(), Some(fixture.driver_provider.as_str()));
+            assert!(fixture.supported_hardware_ids.contains(&fixture.sample_hardware_id));
+            let (url, hash) = parse_download_dialog(&fixture.package.download_dialog_html, &fixture.update_id).unwrap();
+            assert_eq!(url, fixture.package.download_url);
+            assert_eq!(hash.as_deref(), Some(fixture.package.expected_sha256.as_str()));
+            let comparison = driveratlas_core::evaluate_device_candidates(&device, vec![candidate], driveratlas_core::RecommendationChannel::Stable);
+            assert_eq!(comparison.update_candidate().and_then(|candidate| candidate.version), Some(expected_version), "{}", fixture.id);
+            // A listing that points to a different version cannot be rescued by a detail page.
+            let mut wrong_version = initial;
+            wrong_version.version = Some(DriverVersion::new(0, 0, 0, 1));
+            assert!(confirm_candidate_details(&fixture.details_html, &mut wrong_version, &device, &system).is_err());
+            if fixture.package.level == "signed_package_inf" {
+                signed += 1;
+                assert!(fixture.package.package_bytes_verified);
+                assert_eq!(fixture.package.actual_sha256.as_deref(), Some(fixture.package.expected_sha256.as_str()));
+                assert_eq!(fixture.package.bytes, Some(fixture.listing_size_bytes));
+                assert_eq!(fixture.package.cab_signature.as_deref(), Some("Valid"));
+                assert!(!fixture.package.inf_evidence.is_empty());
+                for inf in &fixture.package.inf_evidence {
+                    assert_eq!(inf.normalized_driver_version, fixture.version);
+                    assert!(inf.hardware_id.eq_ignore_ascii_case(&fixture.sample_hardware_id));
+                    assert!(inf.models_section.to_ascii_lowercase().contains(".ntamd64"));
+                    assert!(inf.inf_sha256.len() == 64 && inf.catalog.sha256.len() == 64);
+                    assert_eq!(inf.catalog.status, "Valid");
+                }
+            } else {
+                assert!(!fixture.package.package_bytes_verified);
+            }
+        }
+        assert_eq!(signed, 5);
+    }
+
+    #[test]
+    fn public_catalog_fixtures_reject_wrong_hardware_os_update_and_architecture() {
+        for fixture in catalog_fixtures() {
+            let candidate = listed_candidate(&fixture);
+            let device = fixture_device(&fixture);
+            let system = fixture_system(&fixture);
+            let lower_build = SystemInfo { build_number: (fixture.expected_windows_minimum_build - 1).to_string(), ..system.clone() };
+            assert!(confirm_candidate_details(&fixture.details_html, &mut candidate.clone(), &device, &lower_build).is_err(), "{} lower build", fixture.id);
+            let other_os = if fixture.expected_windows_family == "Windows 11" { ("Windows 10", "19045") } else { ("Windows 11", "26300") };
+            let other_os = SystemInfo { os_name: other_os.0.into(), build_number: other_os.1.into(), ..system.clone() };
+            assert!(confirm_candidate_details(&fixture.details_html, &mut candidate.clone(), &device, &other_os).is_err(), "{} wrong Windows family", fixture.id);
+            let arm = SystemInfo { architecture: "aarch64".into(), ..system.clone() };
+            assert!(confirm_candidate_details(&fixture.details_html, &mut candidate.clone(), &device, &arm).is_err(), "{} ARM64", fixture.id);
+            let wrong_id = fixture.sample_hardware_id.to_ascii_uppercase().split('&').map(|token| {
+                if token.starts_with("SUBSYS_") { "SUBSYS_FFFFFFFF" } else if token.starts_with("MI_") { "MI_FF" } else if token.starts_with("DEV_") && !fixture.sample_hardware_id.to_ascii_uppercase().contains("SUBSYS_") { "DEV_FFFF" } else { token }
+            }).collect::<Vec<_>>().join("&");
+            assert_ne!(wrong_id, fixture.sample_hardware_id.to_ascii_uppercase());
+            let wrong_device = DeviceRecord { hardware_ids: vec![wrong_id], ..device.clone() };
+            assert!(confirm_candidate_details(&fixture.details_html, &mut candidate.clone(), &wrong_device, &system).is_err(), "{} wrong hardware", fixture.id);
+            if fixture.id == "realtek-ethernet" {
+                let wrong_rev = DeviceRecord { hardware_ids: vec![fixture.sample_hardware_id.to_ascii_uppercase().replace("REV_05", "REV_04")], ..device.clone() };
+                assert!(confirm_candidate_details(&fixture.details_html, &mut candidate.clone(), &wrong_rev, &system).is_err(), "wrong PCI revision");
+            }
+            if fixture.device_class == DeviceClass::Gpu {
+                let wrong_class = DeviceRecord { class: DeviceClass::Network, ..device.clone() };
+                assert!(confirm_candidate_details(&fixture.details_html, &mut candidate.clone(), &wrong_class, &system).is_err(), "wrong driver class");
+            }
+            let mut wrong_update = candidate.clone();
+            wrong_update.release_notes_url = Some(fixture.source_url.replace(&fixture.update_id, "00000000-0000-0000-0000-000000000000"));
+            assert!(confirm_candidate_details(&fixture.details_html, &mut wrong_update, &device, &system).is_err(), "{} wrong update", fixture.id);
+        }
+    }
 
     #[test]
     fn catalog_products_must_support_the_installed_windows_build() {
