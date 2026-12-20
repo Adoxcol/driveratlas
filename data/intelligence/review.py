@@ -35,7 +35,7 @@ def validate_report(draft, report):
             raise ValueError("Review the reported vendor and preserve community classification")
         source_url = report.get("source_url", "")
         source_valid = (issue_url_allowed(source_url, draft["repository"]) if "repository" in draft
-                        else forum_url_allowed(source_url))
+                        else forum_url_allowed(source_url, draft.get("feed")))
         if not source_valid or source_url != draft["url"]:
             raise ValueError("Community report must cite the original issue")
         if report.get("resolved") is not False or not report.get("hardware_model") or not report.get("configuration"):

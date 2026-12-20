@@ -27,9 +27,16 @@ def issue_url_allowed(url, repository):
             and not parsed.query and not parsed.fragment)
 
 
-def forum_url_allowed(url):
+FORUM_FEEDS = {
+    "https://forums.developer.nvidia.com/tag/windows.rss": "Nvidia",
+    "https://community.intel.com/latest.rss": "Intel",
+}
+
+
+def forum_url_allowed(url, feed=None):
     parsed = urlsplit(url)
-    return (parsed.scheme == "https" and parsed.netloc == "forums.developer.nvidia.com"
+    hosts = {urlsplit(feed).netloc} if feed in FORUM_FEEDS else {urlsplit(item).netloc for item in FORUM_FEEDS} if feed is None else set()
+    return (parsed.scheme == "https" and parsed.netloc in hosts
             and re.fullmatch(r"/t/[^/]+/\d+(?:/\d+)?", parsed.path) is not None
             and not parsed.query and not parsed.fragment)
 
@@ -83,8 +90,9 @@ def search(source):
 
 def forum_search(source):
     feed = source["feed"]
-    if feed != "https://forums.developer.nvidia.com/tag/windows.rss":
+    if feed not in FORUM_FEEDS or source.get("provider") != FORUM_FEEDS[feed]:
         raise ValueError("Unsupported forum feed; configure a reviewed, official endpoint")
+    provider = FORUM_FEEDS[feed]
     request = Request(feed, headers={"User-Agent": "DriverAtlas-Curation/1.0"})
     with build_opener(NoRedirect()).open(request, timeout=30) as response:
         data = response.read(MAX_BYTES + 1)
@@ -98,16 +106,17 @@ def forum_search(source):
         body = re.sub(r"<[^>]+>", " ", item.findtext("description", ""))
         text = (title + " " + body[:80000]).lower()
         url = item.findtext("link", "")
-        if not forum_url_allowed(url) or not re.search(r"\bwindows\b|win(?:10|11)\b", text) or not re.search(r"\bdriver[s]?\b|device lost|driver timeout", text):
+        if not forum_url_allowed(url, feed) or not re.search(r"\bwindows\b|win(?:10|11)\b", text) or not re.search(r"\bdriver[s]?\b|device lost|driver timeout", text):
             continue
-        versions = sorted(set(re.findall(r"\b\d{3}\.\d{2}\b", text)))
+        hints = extract_hints(title, body[:80000])
+        versions = sorted(set(re.findall(r"\b\d{3}\.\d{2}\b", text))) if provider == "Nvidia" else hints["installed_version_hints"]
         published = item.findtext("pubDate")
         created_at = parsedate_to_datetime(published).isoformat() if published else None
         candidates.append({"id": hashlib.sha256(("community\0" + url).encode()).hexdigest()[:24],
-                           "provider": "Nvidia", "provider_hints": ["Nvidia"], "source_kind": "ForumReport",
+                           "provider": provider, "provider_hints": [provider], "source_kind": "ForumReport",
                            "url": url, "section": "community", "excerpt": safe_title(title),
                            "driver_version_hints": versions, "feed": feed, "created_at": created_at,
-                           **extract_hints(title, body[:80000])})
+                           **hints})
     return candidates
 
 

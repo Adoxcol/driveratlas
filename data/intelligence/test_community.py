@@ -10,6 +10,8 @@ class CommunityTests(unittest.TestCase):
         self.assertTrue(forum_url_allowed("https://forums.developer.nvidia.com/t/example/123"))
         self.assertFalse(forum_url_allowed("https://forums.developer.nvidia.com.evil.example/t/example/123"))
         self.assertFalse(forum_url_allowed("https://forums.developer.nvidia.com/login"))
+        self.assertTrue(forum_url_allowed("https://community.intel.com/t/example/123", "https://community.intel.com/latest.rss"))
+        self.assertFalse(forum_url_allowed("https://community.intel.com/t/example/123", "https://forums.developer.nvidia.com/tag/windows.rss"))
 
     def test_issue_collection_drops_identity_and_raw_body(self):
         issue = {"html_url": "https://github.com/obsproject/obs-studio/issues/1", "title": "Windows OBS crash",

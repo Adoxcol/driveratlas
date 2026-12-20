@@ -48,5 +48,10 @@
     "id": "github-dolphin",
     "repository": "dolphin-emu/dolphin",
     "query": "driver Windows"
+  },
+  {
+    "id": "intel-community-latest",
+    "feed": "https://community.intel.com/latest.rss",
+    "provider": "Intel"
   }
 ]
