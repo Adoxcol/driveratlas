@@ -197,6 +197,7 @@ impl NvidiaProvider {
                 supported_os: vec!["Windows 10/11 x64 DCH".to_string()],
                 matched_hwid: None,
                 match_rank: None,
+                model_confirmed: false,
                 is_security_update: false,
                 known_issues_summary: None,
             });
@@ -276,7 +277,7 @@ impl DriverProvider for NvidiaProvider {
         let body = self.client.get(url).send()?.error_for_status()?.text()?;
         let model = product_name(device.display_name());
         let mut matches = Vec::new();
-        for candidate in Self::parse_api_json(&body)? {
+        for mut candidate in Self::parse_api_json(&body)? {
             let (Some(url), Some(notes)) = (&candidate.download_url, &candidate.release_notes_url)
             else {
                 continue;
@@ -305,6 +306,7 @@ impl DriverProvider for NvidiaProvider {
                 .error_for_status()?
                 .json()?;
             if details.supports(id, url, &model) {
+                candidate.model_confirmed = true;
                 matches.push(candidate);
             }
         }

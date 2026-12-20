@@ -120,26 +120,18 @@ impl ProviderRegistry {
                 incomplete,
                 &mut warnings,
             );
+            if report.system_info.is_oem_system && comparison.state == RecommendationState::Recommended
+                && comparison.update_candidate().is_some_and(|candidate| candidate.package_type == driveratlas_core::DriverPackageType::GenericDch
+                    && !matches!(candidate.match_rank, Some(driveratlas_core::HwidMatchRank::ExactHardwareIdWithSubsys { .. })))
+            {
+                comparison.state = RecommendationState::UseCaution;
+                comparison.reason = "OEM system: confirm this generic package with the PC manufacturer before installing.".into();
+            }
             if let Some(mut package) = comparison
                 .update_candidate()
                 .filter(|candidate| candidate.provider == ProviderId::MicrosoftCatalog)
                 .cloned()
             {
-                if let Err(error) =
-                    catalog.confirm_match(&mut package, dev, &ctx.system_info.architecture)
-                {
-                    comparison.state = RecommendationState::CheckIncomplete;
-                    comparison.reason = format!(
-                        "The Catalog package could not be confirmed for this device: {error}"
-                    );
-                    comparison.recommended_candidate = None;
-                    warnings.push(format!(
-                        "Catalog compatibility check for {} failed: {error}",
-                        dev.display_name()
-                    ));
-                    comparisons.push(comparison);
-                    continue;
-                }
                 match catalog.resolve_download(&mut package) {
                     Ok(()) => {
                         for candidate in comparison

@@ -237,7 +237,8 @@ impl DriverProvider for WuaProvider {
                     supported_os: vec![ctx.system_info.os_summary()],
                     matched_hwid: Some(entry.hardware_id.clone()),
                     match_rank: Some(rank),
-                    is_security_update: false,
+                    model_confirmed: false,
+                is_security_update: false,
                     known_issues_summary: None,
                 });
             }

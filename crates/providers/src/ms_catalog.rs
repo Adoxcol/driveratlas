@@ -88,8 +88,8 @@ impl MicrosoftCatalogProvider {
 
     pub fn parse_search_html(
         html: &str,
-        matched_hwid: &str,
-        match_rank: Option<HwidMatchRank>,
+        _matched_hwid: &str,
+        _match_rank: Option<HwidMatchRank>,
     ) -> Result<Vec<DriverCandidate>, ProviderError> {
         let document = Html::parse_document(html);
         let results_sel = Selector::parse("#ctl00_catalogBody_updateMatches")
@@ -174,8 +174,10 @@ impl MicrosoftCatalogProvider {
                 } else {
                     vec![products]
                 },
-                matched_hwid: Some(matched_hwid.to_string()),
-                match_rank,
+                // Search text is not package compatibility evidence.
+                matched_hwid: None,
+                match_rank: None,
+                model_confirmed: false,
                 is_security_update: false,
                 known_issues_summary: None,
             });
@@ -324,6 +326,22 @@ fn parse_human_size(raw: &str) -> Option<u64> {
     Some((val * mult) as u64)
 }
 
+fn catalog_os_matches(products: &[String], os: &str, build: &str) -> bool {
+    let windows11 = os.contains("11");
+    let windows10 = os.contains("10");
+    let Ok(build) = build.split('.').next().unwrap_or_default().parse::<u32>() else { return false; };
+    products.iter().any(|product| {
+        let product = product.to_ascii_lowercase();
+        if product.contains("server") || !(windows11 && (product.contains("windows 11") || product.contains("windows 10 and later"))
+            || windows10 && product.contains("windows 10")) { return false; }
+        let minimums = [("version 26h2", 26300), ("version 25h2", if windows11 {26200} else {19045}),
+            ("version 24h2", 26100), ("version 23h2", 22631), ("version 22h2", if windows11 {22621} else {19045}),
+            ("version 21h2", if windows11 {22000} else {19044}), ("version 21h1", 19043),
+            ("version 20h2", 19042), ("version 2004", 19041), ("version 1909", 18363), ("version 1903", 18362)];
+        minimums.iter().all(|(version, min)| !product.contains(version) || build >= *min)
+    })
+}
+
 /// Use vendor/device-specific PnP IDs. Generic class IDs and software nodes
 /// create unrelated Catalog results, particularly for chipsets and USB devices.
 pub(crate) fn catalog_hardware_ids(device: &DeviceRecord) -> Vec<&str> {
@@ -382,23 +400,46 @@ impl DriverProvider for MicrosoftCatalogProvider {
         }
         // A vendor may list the less-specific matching ID rather than the first
         // device ID (which often includes revision and subsystem). Try up to three.
+        let mut unconfirmed = Vec::new();
         for hwid in catalog_hardware_ids(device).into_iter().take(3) {
             let encoded = url::form_urlencoded::byte_serialize(hwid.as_bytes()).collect::<String>();
             let url = format!("https://www.catalog.update.microsoft.com/Search.aspx?q={encoded}");
             let html = self.client.get(url).send()?.error_for_status()?.text()?;
             let rank = match_hwid_rank(&device.hardware_ids, &device.compatible_ids, hwid);
-            let results = Self::parse_search_html(&html, hwid, rank)?;
-            if !results.is_empty() {
-                return Ok(results);
+            let mut results = Self::parse_search_html(&html, hwid, rank)?;
+            results.sort_by_key(|candidate| std::cmp::Reverse(candidate.version));
+            let mut confirmed = Vec::new();
+            for mut candidate in results.into_iter().take(6) {
+                if catalog_os_matches(&candidate.supported_os, ctx.system_info.os_name.as_str(), &ctx.system_info.build_number)
+                    && self.confirm_match(&mut candidate, device, &ctx.system_info.architecture).is_ok()
+                {
+                    confirmed.push(candidate);
+                } else {
+                    unconfirmed.push(candidate);
+                }
+            }
+            if !confirmed.is_empty() {
+                confirmed.extend(unconfirmed);
+                return Ok(confirmed);
             }
         }
-        Ok(Vec::new())
+        Ok(unconfirmed)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catalog_products_must_support_the_installed_windows_build() {
+        let products = ["Windows 11, version 24H2 and later, Servicing Drivers".into()];
+        assert!(catalog_os_matches(&products, "Windows 11", "26300"));
+        assert!(!catalog_os_matches(&products, "Windows 11", "22631"));
+        assert!(!catalog_os_matches(&products, "Windows 10", "19045"));
+        assert!(!catalog_os_matches(&["Windows Server 2025".into()], "Windows 11", "26300"));
+        assert!(!catalog_os_matches(&[], "Windows 11", "26300"));
+    }
 
     #[test]
     fn confirms_catalog_hardware_and_architecture_before_download() {
@@ -492,6 +533,8 @@ mod tests {
         .unwrap();
 
         assert_eq!(items.len(), 1);
+        assert!(items[0].matched_hwid.is_none());
+        assert!(items[0].match_rank.is_none());
         assert_eq!(
             items[0].version,
             Some(DriverVersion::new(1125, 31, 603, 2026))

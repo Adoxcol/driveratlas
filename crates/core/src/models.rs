@@ -442,6 +442,9 @@ pub struct DriverCandidate {
     pub supported_os: Vec<String>,
     pub matched_hwid: Option<String>,
     pub match_rank: Option<HwidMatchRank>,
+    /// Vendor metadata confirmed the model, without an INF hardware ID match.
+    #[serde(default)]
+    pub model_confirmed: bool,
     pub is_security_update: bool,
     pub known_issues_summary: Option<String>,
 }
@@ -485,12 +488,11 @@ pub fn evaluate_device_candidates(
         RecommendationChannel::Stable | RecommendationChannel::Security
     );
     let matches_device = |candidate: &DriverCandidate| {
-        // An Intel search hit needs a package hardware ID that matches this device.
-        candidate.provider != ProviderId::Intel
-            || candidate.matched_hwid.as_deref().is_some_and(|id| {
-                match_hwid_rank(&device.hardware_ids, &device.compatible_ids, id)
-                    .is_some_and(|rank| candidate.match_rank == Some(rank))
-            })
+        candidate.matched_hwid.as_deref().is_some_and(|id| {
+            match_hwid_rank(&device.hardware_ids, &device.compatible_ids, id)
+                .is_some_and(|rank| candidate.match_rank == Some(rank))
+        }) || (candidate.provider == ProviderId::Nvidia && candidate.model_confirmed
+            && candidate.matched_hwid.is_none() && candidate.match_rank.is_none())
     };
     let eligible = |candidate: &DriverCandidate| {
         (allows_beta || candidate.release_channel != DriverReleaseChannel::Beta)
@@ -570,26 +572,26 @@ pub fn evaluate_device_candidates(
     let installed_version = if missing_driver { None } else { device.driver_version };
     let (state, reason) = match (&installed_version, &recommended_candidate) {
         (_, None) => {
-            let has_unconfirmed_intel = candidates.iter().any(|candidate| {
+            let has_unconfirmed_package = candidates.iter().any(|candidate| {
                 (allows_beta || candidate.release_channel != DriverReleaseChannel::Beta)
                     && !matches_device(candidate)
             });
             let state = if missing_driver {
                 RecommendationState::MissingDriver
-            } else if has_unconfirmed_intel {
+            } else if has_unconfirmed_package {
                 RecommendationState::CheckIncomplete
             } else {
                 RecommendationState::UpToDate
             };
-            let reason = if has_unconfirmed_intel {
-                "Intel search found packages, but their hardware compatibility could not be confirmed."
+            let reason = if has_unconfirmed_package {
+                "Search found packages, but their hardware compatibility could not be confirmed."
             } else {
                 "Only beta packages were found. The selected channel excludes beta drivers."
             };
             (state, reason.into())
         }
         (None, Some(rec)) => (
-            RecommendationState::Recommended,
+            if (rec.model_confirmed && rec.match_rank.is_none()) || matches!(rec.match_rank, Some(HwidMatchRank::CompatibleId { .. })) { RecommendationState::UseCaution } else { RecommendationState::Recommended },
             format!(
                 "Compatible driver {} found via {}.",
                 rec.version_raw,
@@ -609,7 +611,11 @@ pub fn evaluate_device_candidates(
             } else if rec.version.map(|v| v > *installed).unwrap_or(false) {
                 let crossing_oem_to_generic = device.package_type == DriverPackageType::OemDch
                     && rec.package_type == DriverPackageType::GenericDch;
-                if crossing_oem_to_generic {
+                if rec.model_confirmed && rec.match_rank.is_none() {
+                    (RecommendationState::UseCaution, "Vendor confirms the GPU model; the package hardware IDs must be checked before installation.".into())
+                } else if matches!(rec.match_rank, Some(HwidMatchRank::CompatibleId { .. })) {
+                    (RecommendationState::UseCaution, "Package matches a generic compatible ID. Verify the exact hardware before installation.".into())
+                } else if crossing_oem_to_generic {
                     (
                         RecommendationState::UseCaution,
                         format!(
@@ -758,6 +764,7 @@ mod tests {
             supported_os: vec!["Windows 11 x64".to_string()],
             matched_hwid: Some(r"PCI\VEN_10DE&DEV_2786".to_string()),
             match_rank: Some(HwidMatchRank::ExactHardwareId { hwid_index: 0 }),
+            model_confirmed: false,
             is_security_update: false,
             known_issues_summary: None,
         }
@@ -824,6 +831,19 @@ mod tests {
         intel.matched_hwid = Some(device_id.into());
         let cmp = evaluate_device_candidates(&dev, vec![intel], RecommendationChannel::Stable);
         assert_eq!(cmp.update_candidate().unwrap().provider, ProviderId::Intel);
+    }
+
+    #[test]
+    fn catalog_search_hits_and_mismatched_subsystems_are_ineligible() {
+        let dev = test_device(DriverPackageType::GenericDch, Some(DriverVersion::new(1, 0, 0, 0)));
+        let mut candidate = test_candidate(DriverVersion::new(2, 0, 0, 0), DriverPackageType::GenericDch, DriverReleaseChannel::Whql);
+        candidate.provider = ProviderId::MicrosoftCatalog;
+        candidate.match_rank = None;
+        candidate.matched_hwid = None;
+        assert_eq!(evaluate_device_candidates(&dev, vec![candidate.clone()], RecommendationChannel::Stable).state, RecommendationState::CheckIncomplete);
+        candidate.match_rank = Some(HwidMatchRank::ExactHardwareIdWithSubsys { hwid_index: 0 });
+        candidate.matched_hwid = Some(r"PCI\VEN_10DE&DEV_2786&SUBSYS_12345678".into());
+        assert!(evaluate_device_candidates(&dev, vec![candidate], RecommendationChannel::Stable).update_candidate().is_none());
     }
 
     #[test]

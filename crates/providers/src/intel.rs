@@ -87,6 +87,7 @@ impl IntelProvider {
                 // This search response names packages but has no supported hardware IDs.
                 matched_hwid: None,
                 match_rank: None,
+                model_confirmed: false,
                 is_security_update: false,
                 known_issues_summary: None,
             });
