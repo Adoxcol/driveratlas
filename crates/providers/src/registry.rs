@@ -1,5 +1,5 @@
 use crate::intel::IntelProvider;
-use crate::ms_catalog::MicrosoftCatalogProvider;
+use crate::ms_catalog::{MicrosoftCatalogProvider, catalog_hardware_ids};
 use crate::nvidia::NvidiaProvider;
 use crate::wua::WuaProvider;
 use crate::{DiscoveryContext, DriverProvider};
@@ -24,7 +24,7 @@ impl ProviderRegistry {
     pub fn new(online: bool) -> Self {
         Self {
             online,
-            max_catalog_queries: 12,
+            max_catalog_queries: 24,
         }
     }
 
@@ -67,7 +67,9 @@ impl ProviderRegistry {
         let mut catalog_queries_skipped = 0usize;
         let mut comparisons = Vec::new();
 
-        for dev in &report.devices {
+        let mut devices: Vec<_> = report.devices.iter().collect();
+        devices.sort_by_key(|dev| (!dev.has_problem, dev.class.triage_rank()));
+        for dev in devices {
             if let Some(ref f) = filter_lower {
                 let matches_filter = dev.display_name().to_ascii_lowercase().contains(f)
                     || dev.class.label().to_ascii_lowercase().contains(f)
@@ -220,17 +222,20 @@ fn check_device<'a>(
 }
 
 fn is_discovery_target(dev: &DeviceRecord) -> bool {
+    if !dev.is_present {
+        return false;
+    }
     if dev.has_problem || (dev.driver_version.is_none() && dev.inf_path.is_none()) {
         return true;
     }
-    matches!(
-        dev.class,
-        DeviceClass::Gpu | DeviceClass::Network | DeviceClass::Bluetooth | DeviceClass::Audio
-    ) && !dev
-        .driver_provider
-        .as_deref()
-        .unwrap_or("")
-        .eq_ignore_ascii_case("Microsoft")
+    let concrete_hardware = !catalog_hardware_ids(dev).is_empty();
+    if !concrete_hardware {
+        return false;
+    }
+    // Windows Update and Catalog carry vendor and OEM-specific packages across
+    // these classes, including AMD chipset, Realtek, Qualcomm and MediaTek devices.
+    matches!(dev.class, DeviceClass::Gpu | DeviceClass::Network | DeviceClass::Bluetooth |
+        DeviceClass::Audio | DeviceClass::Storage | DeviceClass::Chipset | DeviceClass::Usb | DeviceClass::Peripheral)
 }
 
 #[cfg(test)]
@@ -256,6 +261,28 @@ mod tests {
             _: &DiscoveryContext<'_>,
         ) -> Result<Vec<DriverCandidate>, ProviderError> {
             Err(ProviderError::Parse("unexpected response".into()))
+        }
+    }
+
+    #[test]
+    fn expands_discovery_to_physical_chipset_storage_usb_and_peripherals() {
+        for (class, id) in [
+            ("Chipset", r"PCI\VEN_1022&DEV_790B"),
+            ("Storage", r"PCI\VEN_8086&DEV_1234"),
+            ("Network", r"PCI\VEN_10EC&DEV_8125"),
+            ("Network", r"PCI\VEN_17CB&DEV_1103"),
+            ("Bluetooth", r"USB\VID_0E8D&PID_0616"),
+            ("Peripheral", r"ACPI\AMDI0030"),
+            ("Usb", r"USB\VID_046D&PID_C52B"),
+        ] {
+            let device: DeviceRecord = serde_json::from_value(serde_json::json!({
+                "instance_id": id, "friendly_name": "Fixture", "description": "", "class": class,
+                "raw_class": "", "manufacturer": "", "hardware_ids": [id], "compatible_ids": [],
+                "inf_path": "oem1.inf", "extended_infs": [], "driver_provider": "Microsoft",
+                "package_type": "Inbox", "signature_status": "Unknown", "is_present": true, "has_problem": false
+            })).unwrap();
+            assert!(is_discovery_target(&device), "{class}: {id}");
+            assert!(MicrosoftCatalogProvider::new().supports_device(&device));
         }
     }
 

@@ -3,7 +3,7 @@ use crate::{DiscoveryContext, DriverProvider, ProviderError};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use driveratlas_core::{
     DeviceClass, DeviceRecord, DriverCandidate, DriverPackageType, DriverReleaseChannel,
-    DriverVersion, HwidMatchRank, ProviderId, match_hwid_rank,
+    DriverVersion, HwidMatchRank, ParsedHardwareId, ProviderId, match_hwid_rank,
 };
 use reqwest::blocking::Client;
 use scraper::{Html, Selector};
@@ -324,13 +324,37 @@ fn parse_human_size(raw: &str) -> Option<u64> {
     Some((val * mult) as u64)
 }
 
+/// Use vendor/device-specific PnP IDs. Generic class IDs and software nodes
+/// create unrelated Catalog results, particularly for chipsets and USB devices.
+pub(crate) fn catalog_hardware_ids(device: &DeviceRecord) -> Vec<&str> {
+    let mut ids = Vec::new();
+    for raw in &device.hardware_ids {
+        let id = raw.trim();
+        let parsed = ParsedHardwareId::parse(id);
+        let concrete = match parsed.bus.as_str() {
+            "PCI" | "USB" | "HDAUDIO" | "INTELAUDIO" | "HID" | "SD" => {
+                parsed.vendor_id.is_some() && parsed.device_id.is_some()
+            }
+            "ACPI" => {
+                let suffix = id.split_once('\\').map(|(_, suffix)| suffix).unwrap_or_default();
+                !suffix.to_ascii_uppercase().starts_with("PNP") && suffix.len() >= 7
+            }
+            _ => false,
+        };
+        if concrete && !ids.iter().any(|existing: &&str| existing.eq_ignore_ascii_case(id)) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
 impl DriverProvider for MicrosoftCatalogProvider {
     fn id(&self) -> ProviderId {
         ProviderId::MicrosoftCatalog
     }
 
     fn supports_device(&self, device: &DeviceRecord) -> bool {
-        if device.hardware_ids.is_empty() {
+        if catalog_hardware_ids(device).is_empty() {
             return false;
         }
         device.has_problem
@@ -342,6 +366,9 @@ impl DriverProvider for MicrosoftCatalogProvider {
                     | DeviceClass::Bluetooth
                     | DeviceClass::Audio
                     | DeviceClass::Storage
+                    | DeviceClass::Chipset
+                    | DeviceClass::Usb
+                    | DeviceClass::Peripheral
             )
     }
 
@@ -353,15 +380,19 @@ impl DriverProvider for MicrosoftCatalogProvider {
         if !ctx.online {
             return Ok(Vec::new());
         }
-        let Some(hwid) = device.hardware_ids.first() else {
-            return Ok(Vec::new());
-        };
-        let encoded = url::form_urlencoded::byte_serialize(hwid.as_bytes()).collect::<String>();
-        let url = format!("https://www.catalog.update.microsoft.com/Search.aspx?q={encoded}");
-        let html = self.client.get(url).send()?.error_for_status()?.text()?;
-
-        let rank = Some(HwidMatchRank::ExactHardwareId { hwid_index: 0 });
-        Self::parse_search_html(&html, hwid, rank)
+        // A vendor may list the less-specific matching ID rather than the first
+        // device ID (which often includes revision and subsystem). Try up to three.
+        for hwid in catalog_hardware_ids(device).into_iter().take(3) {
+            let encoded = url::form_urlencoded::byte_serialize(hwid.as_bytes()).collect::<String>();
+            let url = format!("https://www.catalog.update.microsoft.com/Search.aspx?q={encoded}");
+            let html = self.client.get(url).send()?.error_for_status()?.text()?;
+            let rank = match_hwid_rank(&device.hardware_ids, &device.compatible_ids, hwid);
+            let results = Self::parse_search_html(&html, hwid, rank)?;
+            if !results.is_empty() {
+                return Ok(results);
+            }
+        }
+        Ok(Vec::new())
     }
 }
 
