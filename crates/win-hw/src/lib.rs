@@ -7,6 +7,6 @@ pub use clipboard::copy_text_to_clipboard;
 
 pub use metrics::current_process_working_set_bytes;
 pub use scanner::{
-    HardwareScanner, ScanError, ScanOptions, WindowsHardwareScanner, verify_file_authenticode,
+    HardwareScanner, ScanError, ScanOptions, WindowsHardwareScanner, verify_file_authenticode, verify_file_authenticode_online,
 };
 pub use sysinfo::{collect_system_info, parse_smbios_strings};

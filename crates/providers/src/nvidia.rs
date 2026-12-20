@@ -7,7 +7,6 @@ use driveratlas_core::{
 use percent_encoding::percent_decode_str;
 use reqwest::blocking::Client;
 use serde::Deserialize;
-use std::time::Duration;
 
 pub struct NvidiaProvider {
     client: Client,
@@ -118,11 +117,7 @@ impl NvidiaDetailsResponse {
 
 impl NvidiaProvider {
     pub fn new() -> Self {
-        let client = Client::builder()
-            .timeout(Duration::from_secs(10))
-            .user_agent("DriverAtlas/0.1")
-            .build()
-            .unwrap_or_else(|_| Client::new());
+        let client = crate::official_client(ProviderId::Nvidia);
         Self { client }
     }
 

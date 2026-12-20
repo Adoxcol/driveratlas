@@ -8,6 +8,8 @@ pub enum AllowlistError {
     InvalidUrl(String),
     #[error("download URL must use HTTPS, got scheme '{0}'")]
     InsecureScheme(String),
+    #[error("download URL must use the default HTTPS port")]
+    NonstandardPort,
     #[error("download URL must not contain userinfo")]
     UserInfoForbidden,
     #[error("download URL must not target raw IP addresses")]
@@ -23,6 +25,10 @@ pub fn validate_download_url(provider: ProviderId, raw_url: &str) -> Result<Url,
 
     if !url.scheme().eq_ignore_ascii_case("https") {
         return Err(AllowlistError::InsecureScheme(url.scheme().to_string()));
+    }
+
+    if url.port().is_some_and(|port| port != 443) {
+        return Err(AllowlistError::NonstandardPort);
     }
 
     if !url.username().is_empty() || url.password().is_some() {

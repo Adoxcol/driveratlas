@@ -1,14 +1,14 @@
 use crate::ProviderError;
 use crate::allowlist::validate_download_url;
 use driveratlas_core::{ProviderId, SignatureStatus};
-use driveratlas_win_hw::verify_file_authenticode;
+use driveratlas_win_hw::{verify_file_authenticode, verify_file_authenticode_online};
 use reqwest::blocking::Client;
 use reqwest::redirect::Policy;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 #[derive(Debug, Clone)]
@@ -52,6 +52,9 @@ where
     F: FnMut(DownloadProgress),
 {
     let parsed_url = validate_download_url(req.provider, &req.url)?;
+    validate_expected_hash(req.expected_sha256.as_deref())?;
+    if !package_path_allowed(parsed_url.path()) { return Err(ProviderError::Parse("URL does not identify a supported driver package".into())); }
+    if cancel_flag.load(Ordering::Relaxed) { return Err(ProviderError::Cancelled); }
     fs::create_dir_all(&req.target_dir)?;
 
     let filename = req
@@ -61,6 +64,7 @@ where
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| derive_filename(&parsed_url));
 
+    if !package_path_allowed(&filename) || reserved_filename(&filename) { return Err(ProviderError::Parse("Invalid driver package filename".into())); }
     let dest_path = req.target_dir.join(filename);
     let provider = req.provider;
 
@@ -79,106 +83,136 @@ where
         .build()?;
 
     let resp = client.get(parsed_url).send()?.error_for_status()?;
+    if !package_path_allowed(resp.url().path()) { return Err(ProviderError::Parse("Final URL does not identify a supported driver package".into())); }
     let total_bytes = resp.content_length();
 
-    stream_to_disk_and_verify(
+    stream_with_policy(
         resp,
         total_bytes,
         &dest_path,
         req.expected_sha256.as_deref(),
         cancel_flag,
         on_progress,
+        verify_file_authenticode_online,
+        true,
     )
 }
 
-/// Streams bytes from `reader` into `<dest_path>.part` while computing SHA-256,
-/// validates `expected_sha256` if provided, atomically renames to `dest_path`,
-/// and checks Authenticode signature status via Windows `WinVerifyTrust`.
+/// Streams bytes into a unique staging directory, checks the expected hash,
+/// and reports Authenticode status. Network downloads use the strict signature policy.
 pub fn stream_to_disk_and_verify<R, F>(
-    mut reader: R,
+    reader: R,
     total_bytes: Option<u64>,
     dest_path: &Path,
     expected_sha256: Option<&str>,
     cancel_flag: &AtomicBool,
-    mut on_progress: F,
+    on_progress: F,
 ) -> Result<DownloadResult, ProviderError>
 where
     R: Read,
     F: FnMut(DownloadProgress),
 {
-    if let Some(parent) = dest_path.parent() {
-        fs::create_dir_all(parent)?;
-    }
+    stream_with_policy(reader, total_bytes, dest_path, expected_sha256, cancel_flag, on_progress, verify_file_authenticode, false)
+}
 
-    let part_path = PathBuf::from(format!("{}.part", dest_path.display()));
-    let file = File::create(&part_path)?;
-    let mut writer = BufWriter::with_capacity(64 * 1024, file);
+const MAX_PACKAGE_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+static STAGING_ID: AtomicU64 = AtomicU64::new(0);
+
+struct StagingDir(PathBuf);
+impl Drop for StagingDir {
+    fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+}
+
+fn validate_expected_hash(expected: Option<&str>) -> Result<(), ProviderError> {
+    if expected.is_some_and(|hash| hash.trim().len() != 64 || !hash.trim().bytes().all(|byte| byte.is_ascii_hexdigit())) {
+        return Err(ProviderError::Parse("Expected SHA-256 must be exactly 64 hexadecimal characters".into()));
+    }
+    Ok(())
+}
+
+fn package_path_allowed(path: &str) -> bool {
+    let path = path.to_ascii_lowercase();
+    [".cab", ".exe", ".msi"].iter().any(|extension| path.ends_with(extension))
+}
+
+fn reserved_filename(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or_default().to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit())
+}
+
+pub fn file_sha256(path: &Path) -> Result<String, ProviderError> {
+    let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
-    let mut buf = [0u8; 64 * 1024];
-    let mut downloaded = 0u64;
-
+    let mut buffer = [0; 64 * 1024];
     loop {
-        if cancel_flag.load(Ordering::Relaxed) {
-            drop(writer);
-            let _ = fs::remove_file(&part_path);
-            return Err(ProviderError::Cancelled);
-        }
-
-        let n = match reader.read(&mut buf) {
-            Ok(0) => break,
-            Ok(n) => n,
-            Err(e) => {
-                drop(writer);
-                let _ = fs::remove_file(&part_path);
-                return Err(ProviderError::Io(e));
-            }
-        };
-
-        if let Err(e) = writer.write_all(&buf[..n]) {
-            drop(writer);
-            let _ = fs::remove_file(&part_path);
-            return Err(ProviderError::Io(e));
-        }
-
-        hasher.update(&buf[..n]);
-        downloaded += n as u64;
-        on_progress(DownloadProgress {
-            bytes_downloaded: downloaded,
-            total_bytes,
-        });
+        let bytes = file.read(&mut buffer)?;
+        if bytes == 0 { break; }
+        hasher.update(&buffer[..bytes]);
     }
+    Ok(hex_lower(&hasher.finalize()))
+}
 
-    writer.flush()?;
-    drop(writer);
-
-    let sha256_hex = hex_lower(&hasher.finalize());
-    let sha256_verified = if let Some(expected) = expected_sha256.map(str::trim).filter(|s| !s.is_empty()) {
-        if !sha256_hex.eq_ignore_ascii_case(expected) {
-            let _ = fs::remove_file(&part_path);
-            return Err(ProviderError::ChecksumMismatch {
-                expected: expected.to_ascii_lowercase(),
-                actual: sha256_hex,
-            });
+fn stream_with_policy<R: Read, F: FnMut(DownloadProgress)>(
+    mut reader: R, total_bytes: Option<u64>, dest_path: &Path, expected_sha256: Option<&str>,
+    cancel_flag: &AtomicBool, mut on_progress: F, verify_signature: fn(&Path) -> SignatureStatus, require_signature: bool,
+) -> Result<DownloadResult, ProviderError> {
+    validate_expected_hash(expected_sha256)?;
+    if total_bytes.is_some_and(|total| total == 0 || total > MAX_PACKAGE_BYTES) {
+        return Err(ProviderError::Parse("Invalid driver package length".into()));
+    }
+    let parent = dest_path.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent)?;
+    let filename = dest_path.file_name().ok_or_else(|| ProviderError::Parse("Missing destination filename".into()))?;
+    let stage = loop {
+        let path = parent.join(format!(".driveratlas-part-{}-{}", std::process::id(), STAGING_ID.fetch_add(1, Ordering::Relaxed)));
+        match fs::create_dir(&path) {
+            Ok(()) => break StagingDir(path),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error.into()),
         }
-        Some(true)
-    } else {
-        None
     };
-
-    if dest_path.exists() {
-        let _ = fs::remove_file(dest_path);
+    // Keep the original extension for Windows SIP/Authenticode detection.
+    let stage_file = stage.0.join(filename);
+    let mut writer = BufWriter::with_capacity(64 * 1024, File::create_new(&stage_file)?);
+    let mut hasher = Sha256::new();
+    let mut buf = [0; 64 * 1024];
+    let mut downloaded = 0u64;
+    loop {
+        if cancel_flag.load(Ordering::Relaxed) { return Err(ProviderError::Cancelled); }
+        let n = reader.read(&mut buf)?;
+        if n == 0 { break; }
+        downloaded += n as u64;
+        if downloaded > MAX_PACKAGE_BYTES { return Err(ProviderError::Parse("Driver package exceeds size limit".into())); }
+        if let Some(expected) = total_bytes && downloaded > expected { return Err(ProviderError::LengthMismatch { expected, actual: downloaded }); }
+        writer.write_all(&buf[..n])?;
+        hasher.update(&buf[..n]);
+        on_progress(DownloadProgress { bytes_downloaded: downloaded, total_bytes });
     }
-    fs::rename(&part_path, dest_path)?;
-
-    let signature_status = verify_file_authenticode(dest_path);
-
-    Ok(DownloadResult {
-        file_path: dest_path.to_path_buf(),
-        bytes_written: downloaded,
-        sha256_hex,
-        sha256_verified,
-        signature_status,
-    })
+    if cancel_flag.load(Ordering::Relaxed) { return Err(ProviderError::Cancelled); }
+    if let Some(expected) = total_bytes && downloaded != expected { return Err(ProviderError::LengthMismatch { expected, actual: downloaded }); }
+    if downloaded == 0 { return Err(ProviderError::Parse("Empty driver package".into())); }
+    writer.flush()?;
+    writer.get_ref().sync_all()?;
+    drop(writer);
+    let sha256_hex = hex_lower(&hasher.finalize());
+    let sha256_verified = expected_sha256.map(|expected| sha256_hex.eq_ignore_ascii_case(expected.trim()));
+    if sha256_verified == Some(false) { return Err(ProviderError::ChecksumMismatch { expected: expected_sha256.unwrap().trim().to_ascii_lowercase(), actual: sha256_hex }); }
+    let signature_status = verify_signature(&stage_file);
+    if require_signature && !matches!(signature_status, SignatureStatus::VerifiedVendor | SignatureStatus::VerifiedMicrosoft) {
+        return Err(ProviderError::SignatureFailed(signature_status.label().into()));
+    }
+    if cancel_flag.load(Ordering::Relaxed) { return Err(ProviderError::Cancelled); }
+    // Creating a hard link atomically publishes the verified file without ever
+    // replacing an existing one; retrying may reuse identical verified bytes.
+    match fs::hard_link(&stage_file, dest_path) {
+        Ok(()) => {},
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            if !fs::symlink_metadata(dest_path)?.file_type().is_file() || file_sha256(dest_path)? != sha256_hex { return Err(ProviderError::Parse("Destination already contains a different file".into())); }
+        }
+        Err(error) => return Err(error.into()),
+    }
+    Ok(DownloadResult { file_path: dest_path.to_path_buf(), bytes_written: downloaded, sha256_hex, sha256_verified, signature_status })
 }
 
 fn derive_filename(url: &url::Url) -> String {
@@ -301,6 +335,33 @@ mod tests {
         assert!(!PathBuf::from(format!("{}.part", dest.display())).exists());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_truncated_and_unsigned_packages_without_publishing() {
+        let dir = temp_test_dir("strict");
+        let dest = dir.join("driver.cab");
+        let cancel = AtomicBool::new(false);
+        let err = stream_with_policy(Cursor::new(b"test"), Some(5), &dest, None, &cancel, |_| {}, |_| SignatureStatus::VerifiedVendor, true).unwrap_err();
+        assert!(matches!(err, ProviderError::LengthMismatch { .. }));
+        assert!(!dest.exists());
+        let err = stream_with_policy(Cursor::new(b"test"), Some(4), &dest, None, &cancel, |_| {}, |_| SignatureStatus::Invalid, true).unwrap_err();
+        assert!(matches!(err, ProviderError::SignatureFailed(_)));
+        assert!(!dest.exists());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn existing_different_file_is_never_overwritten() {
+        let dir = temp_test_dir("existing");
+        let dest = dir.join("driver.cab");
+        fs::write(&dest, b"original").unwrap();
+        let cancel = AtomicBool::new(false);
+        assert!(stream_with_policy(Cursor::new(b"replacement"), None, &dest, None, &cancel, |_| {}, |_| SignatureStatus::VerifiedVendor, true).is_err());
+        assert_eq!(fs::read(&dest).unwrap(), b"original");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

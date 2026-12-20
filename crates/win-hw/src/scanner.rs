@@ -28,6 +28,7 @@ use windows::Win32::Foundation::{FILETIME, HANDLE, HWND, INVALID_HANDLE_VALUE, S
 use windows::Win32::Security::WinTrust::{
     WinVerifyTrust, WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0,
     WINTRUST_FILE_INFO, WTD_CACHE_ONLY_URL_RETRIEVAL, WTD_CHOICE_FILE, WTD_REVOKE_NONE,
+    WTD_REVOKE_WHOLECHAIN, WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT,
     WTD_STATEACTION_CLOSE, WTD_STATEACTION_VERIFY, WTD_UI_NONE,
 };
 use windows::Win32::System::Time::FileTimeToSystemTime;
@@ -381,6 +382,15 @@ fn parse_inf_catalog_file(inf_path: &Path) -> Option<String> {
 }
 
 pub fn verify_file_authenticode(path: &Path) -> SignatureStatus {
+    verify_authenticode(path, false)
+}
+
+/// Download verification includes online certificate-chain revocation checks.
+pub fn verify_file_authenticode_online(path: &Path) -> SignatureStatus {
+    verify_authenticode(path, true)
+}
+
+fn verify_authenticode(path: &Path, online: bool) -> SignatureStatus {
     let path_w = to_wide_null(&path.to_string_lossy());
     unsafe {
         let mut file_info = WINTRUST_FILE_INFO {
@@ -393,13 +403,13 @@ pub fn verify_file_authenticode(path: &Path) -> SignatureStatus {
         let mut trust_data = WINTRUST_DATA {
             cbStruct: std::mem::size_of::<WINTRUST_DATA>() as u32,
             dwUIChoice: WTD_UI_NONE,
-            fdwRevocationChecks: WTD_REVOKE_NONE,
+            fdwRevocationChecks: if online { WTD_REVOKE_WHOLECHAIN } else { WTD_REVOKE_NONE },
             dwUnionChoice: WTD_CHOICE_FILE,
             Anonymous: WINTRUST_DATA_0 {
                 pFile: &mut file_info,
             },
             dwStateAction: WTD_STATEACTION_VERIFY,
-            dwProvFlags: WTD_CACHE_ONLY_URL_RETRIEVAL,
+            dwProvFlags: if online { WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT } else { WTD_CACHE_ONLY_URL_RETRIEVAL },
             ..Default::default()
         };
 

@@ -7,7 +7,6 @@ use driveratlas_core::{
 };
 use reqwest::blocking::Client;
 use scraper::{Html, Selector};
-use std::time::Duration;
 
 pub struct MicrosoftCatalogProvider {
     client: Client,
@@ -78,11 +77,7 @@ impl MicrosoftCatalogProvider {
     }
 
     pub fn new() -> Self {
-        let client = Client::builder()
-            .timeout(Duration::from_secs(10))
-            .user_agent("DriverAtlas/0.1 (Windows Driver Manager; +https://github.com/driveratlas/driveratlas)")
-            .build()
-            .unwrap_or_else(|_| Client::new());
+        let client = crate::official_client(ProviderId::MicrosoftCatalog);
         Self { client }
     }
 
