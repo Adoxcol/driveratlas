@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from cluster import find_clusters
+from ai_review import result_for, queue_review
 from monitor import ROOT
 from review import decisions, load_drafts, record_decision
 
@@ -28,10 +29,13 @@ def dashboard(work, query):
     drafts, reviewed = load_drafts(work), decisions(work)
     statuses = {key: reviewed.get(key, {}).get("status", "pending") for key in drafts}
     clusters = find_clusters(drafts.values())
+    ai_results = {key: result for key, draft in drafts.items() if (result := result_for(work, draft)) is not None}
     wanted = query.get("status", ["pending"])[0]
     term = query.get("q", [""])[0][:120].lower()
+    ai_filter = query.get("ai", [""])[0]
     candidates = [(key, draft) for key, draft in drafts.items() if (wanted == "all" or statuses[key] == wanted)
-                  and term in json.dumps(draft, ensure_ascii=False).lower()]
+                  and term in json.dumps(draft, ensure_ascii=False).lower()
+                  and (not ai_filter or ai_results.get(key, {}).get("recommendation") == ai_filter)]
     candidates.sort(key=lambda entry: (entry[1].get("updated_at") or entry[1].get("created_at") or "", entry[0]), reverse=True)
     try:
         offset = max(0, int(query.get("offset", ["0"])[0]))
@@ -40,20 +44,23 @@ def dashboard(work, query):
     options = "".join(f"<option value='{status}' {'selected' if status == wanted else ''}>{status.title()}</option>" for status in ("pending", "approved", "rejected", "all"))
     cards = "".join(f"<div class='card'><small>{esc(label)}</small><strong>{count}</strong></div>" for label, count in [
         ("Candidates", len(drafts)), ("Pending review", sum(s == "pending" for s in statuses.values())),
-        ("Approved", sum(s == "approved" for s in statuses.values())), ("Possible recurring groups", len(clusters))])
+        ("Approved", sum(s == "approved" for s in statuses.values())), ("AI reviewed", len(ai_results)), ("Possible recurring groups", len(clusters))])
     rows = []
     for key, draft in candidates[offset:offset+50]:
         source = draft.get("repository") or urlsplit(draft["url"]).hostname
-        rows.append(f"<article class='row'><div><span class='badge'>{esc(statuses[key])}</span> <small>{esc(draft['provider'])} · {esc(source)}</small>"
+        ai = ai_results.get(key)
+        ai_badge = f" <span class='badge'>AI: {esc(ai['recommendation'].replace('_', ' '))}</span>" if ai else ""
+        rows.append(f"<article class='row'><div><span class='badge'>{esc(statuses[key])}</span>{ai_badge} <small>{esc(draft['provider'])} · {esc(source)}</small>"
                     f"<h3>{esc(draft['excerpt'])}</h3><small>{esc(', '.join(draft.get('installed_version_hints', draft.get('driver_version_hints', []))))}</small></div>"
                     f"<a class='button' href='/candidate?{esc(urlencode({'id': key}))}'>Review</a></article>")
     links = []
     for label, next_offset in (("Previous", offset-50), ("Next", offset+50)):
         if 0 <= next_offset < len(candidates):
-            links.append(f"<a class='button' href='/?{esc(urlencode({'status': wanted, 'q': term, 'offset': next_offset}))}'>{label}</a>")
+            links.append(f"<a class='button' href='/?{esc(urlencode({'status': wanted, 'q': term, 'offset': next_offset, 'ai': ai_filter}))}'>{label}</a>")
+    ai_options = "".join(f"<option value='{value}' {'selected' if value == ai_filter else ''}>{label}</option>" for value, label in (("", "All AI states"), ("recommend_review", "AI recommends review"), ("reject", "AI suggests rejection"), ("insufficient_evidence", "AI needs evidence")))
     return page("Review queue", f"<header><div><h1>Intelligence review</h1><p>Review source evidence before publishing advisories.</p></div><a class='button' href='/export'>Export approved JSON</a></header>"
                 f"<div class='grid'>{cards}</div><a href='/clusters'>View possible recurring complaints →</a><h2>Evidence queue</h2>"
-                f"<form class='filters'><input name='q' placeholder='Search hardware, symptoms, source' value='{esc(term)}'><select name='status'>{options}</select><button>Filter</button></form>"
+                f"<form class='filters'><input name='q' placeholder='Search hardware, symptoms, source' value='{esc(term)}'><select name='status'>{options}</select><select name='ai'>{ai_options}</select><button>Filter</button></form>"
                 f"<p>{len(candidates)} matching candidates</p><div class='list'>{''.join(rows) or '<article>No matching candidates.</article>'}</div><div class='actions'>{''.join(links)}</div>")
 
 
@@ -67,6 +74,21 @@ def candidate_page(work, key, csrf):
                 "driver_version": versions[0] if len(versions) == 1 else "", "hardware_model": models[0] if len(models) == 1 else "",
                 "hardware_vendor_id": "", "hardware_device_id": "", "configuration": "", "published_on": (draft.get("created_at") or "")[:10],
                 "summary": "", "category": "Other", "severity": "Info", "resolved": draft["section"] == "fixed", "workaround": None}
+    ai_panel = ""
+    ai = result_for(work, draft)
+    if source_kind == "ForumReport" and not review:
+        queued = (work / "ai-queue" / f"{key}.json").exists()
+        ai_panel = "<h2>AI review</h2><article><p>Gemini reviews the original public report. Suggestions require independent human verification before approval.</p>"
+        if ai:
+            ai_panel += f"<span class='badge'>{esc(ai['recommendation'].replace('_', ' '))}</span><p>{esc(ai['reason'])}</p><small>{esc(ai['model'])} · {esc(ai['reviewed_at'])}</small>"
+            if ai.get("proposed_report"):
+                template = ai["proposed_report"]
+        if queued:
+            ai_panel += "<p>Queued for the next AI review batch.</p>"
+        else:
+            ai_panel += (f"<form method='post' action='/ai-review'><input type='hidden' name='csrf' value='{csrf}'>"
+                         f"<input type='hidden' name='id' value='{esc(key)}'><button>Queue AI review</button></form>")
+        ai_panel += "</article>"
     form = (f"<form method='post' action='/decision'><input type='hidden' name='csrf' value='{csrf}'><input type='hidden' name='id' value='{esc(key)}'>"
             f"<label for='report'>Reviewed report (JSON)</label><textarea id='report' name='report' class='report'>{esc(json.dumps(template, indent=2))}</textarea>"
             "<label for='reason'>Verification or rejection reason</label><textarea id='reason' name='reason' required placeholder='Describe what you verified at the source'></textarea>"
@@ -76,7 +98,7 @@ def candidate_page(work, key, csrf):
     return page("Candidate", f"<a href='/'>← Review queue</a><h1>{esc(draft['excerpt'])}</h1><p>{esc(source_kind)} · {esc(draft['provider'])}</p>"
                 f"<a href='{esc(draft['url'])}' rel='noreferrer noopener' target='_blank'>Open original source ↗</a>"
                 f"<h2>Extracted hints</h2><pre>{esc(json.dumps(draft, indent=2, ensure_ascii=False))}</pre>"
-                "<p>Check the exact installed version, hardware and scenario. Workaround mentions may describe failed attempts. Approved entries are exported for the existing authenticated publisher.</p>" + form)
+                + ai_panel + "<p>Check the exact installed version, hardware and scenario. Workaround mentions may describe failed attempts. Approved entries are exported for the existing authenticated publisher.</p>" + form)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -119,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, page("Review error", f"<a href='/'>Review queue</a><p class='error'>{esc(exc)}</p>"))
 
     def do_POST(self):
-        if not self.allowed_host() or self.path != "/decision":
+        if not self.allowed_host() or self.path not in {"/decision", "/ai-review"}:
             return self.send(403, "Forbidden", "text/plain")
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -128,10 +150,19 @@ class Handler(BaseHTTPRequestHandler):
             form = parse_qs(self.rfile.read(length).decode("utf-8"))
             if not secrets.compare_digest(form.get("csrf", [""])[0], self.server.csrf):
                 return self.send(403, "Invalid form token", "text/plain")
-            key, action = form["id"][0], form["action"][0]
+            key = form["id"][0]
+            draft = load_drafts(self.server.work)[key]
+            if self.path == "/ai-review":
+                if key in decisions(self.server.work):
+                    raise ValueError("Candidate already has a human decision")
+                queue_review(self.server.work, draft)
+                self.send_response(303)
+                self.send_header("Location", "/candidate?" + urlencode({"id": key}))
+                self.end_headers()
+                return
+            action = form["action"][0]
             if action not in {"approved", "rejected"}:
                 raise ValueError("Invalid decision")
-            draft = load_drafts(self.server.work)[key]
             report = json.loads(form["report"][0]) if action == "approved" else None
             if report is not None and not isinstance(report, dict):
                 raise ValueError("Report must be a JSON object")

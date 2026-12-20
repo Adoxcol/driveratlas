@@ -139,3 +139,17 @@ GNU General Public License v3.0 or later (`GPL-3.0-or-later`). See [LICENSE](LIC
 ### Private community review dashboard
 
 Run `python data/intelligence/dashboard.py --work data/intelligence/work` and visit `http://127.0.0.1:8791` manually. On the homelab, use an SSH tunnel (`ssh -L 8791:127.0.0.1:8791 docker-host`) to reach the loopback-only dashboard. The queue provides source links, structured hints, possible recurring reports, review decisions and approved JSON exports. Approved reports still use the authenticated advisory importer. A group of matching topics is a review lead; it establishes neither independent reporters nor a verified driver defect. The AMD GPUOpen, Intel IGCIT, Microsoft WSL/PowerToys, DXVK and Dolphin GitHub issue sources use the same bounded collector. Intel Community also exposes a supported latest-topic RSS feed after its platform migration. The old AMD feed redirects, so AMD GPUOpen is the active AMD-owned tracker; Microsoft Q&A discontinued its tag RSS feeds, but Microsoft Learn exposes a search RSS endpoint; the collector accepts only question links on the Microsoft Learn host.
+
+### Gemini-assisted review (community pilot)
+
+The AI reviewer retrieves the original public issue or forum post, sends bounded redacted technical excerpts to Gemini, and creates a separate proposal with the original link. It checks that the suggested driver version and hardware model occur in the retrieved text and validates any draft against the existing review rules. Source retrieval failures and uncertain evidence are surfaced for manual review. Suggested reports never enter the approval export or stability scoring by themselves. The dashboard shows the recommendation, reason, source and proposed JSON, and lets a curator queue a candidate for the next batch. The pilot supports GitHub issues and supported public forum topics, including Microsoft Q&A when the original question body is retrievable. Official vendor advisories remain in the existing manual review workflow.
+
+The worker uses Gemini 3.8 Flash and the stateless structured-output Interactions API. Start with five candidates every six hours, capped at 20 API requests per UTC day (persisted in the shared work directory). Authentication and quota errors stop the batch. Gemini pricing and free-tier availability depend on the API project; see [model pricing](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash) and [API key guidance](https://ai.google.dev/gemini-api/docs/api-key). Free-tier input may be used to improve Google products; the worker sends only selected public technical excerpts, redacts common identifiers, and omits attached logs and contributor records.
+
+Store one restricted Gemini API key on the homelab via a hidden Bash prompt. From PowerShell:
+
+```powershell
+ssh -t docker-host 'umask 077; mkdir -p "$HOME/driveratlas-intelligence/ai-secrets"; read -rsp "Gemini API key: " key; printf "\n"; printf "%s" "$key" > "$HOME/driveratlas-intelligence/ai-secrets/gemini-key"; unset key'
+```
+
+The key directory is mounted read-only into the reviewer only. The worker waits for a key file and then starts the first bounded review batch. Do not put credentials in the source repository or dashboard. For a manual test with a configured key, run `python data/intelligence/ai_review.py --key-file <path> --limit 1 --interval-minutes 0`.
