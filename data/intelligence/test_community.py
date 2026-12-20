@@ -2,6 +2,7 @@ import unittest
 
 from community_monitor import forum_url_allowed, issue_candidate
 from review import validate_report
+from community_extract import extract_hints
 
 
 class CommunityTests(unittest.TestCase):
@@ -19,6 +20,15 @@ class CommunityTests(unittest.TestCase):
         self.assertEqual(draft["source_kind"], "ForumReport")
         self.assertNotIn("private", str(draft))
         self.assertIsNone(issue_candidate(dict(issue, pull_request={}), "obsproject/obs-studio"))
+
+    def test_structured_extraction_keeps_uncertainty(self):
+        hints = extract_hints("Vulkan device lost", "Windows 11 build 26300, Radeon RX 7900 XTX, GPU Driver Version\n\n32.0.32031.5009; tried rollback but it failed")
+        self.assertEqual(hints["hardware_model_hints"], {"Amd": ["RADEON RX 7900 XTX"]})
+        self.assertEqual(hints["installed_version_hints"], ["32.0.32031.5009"])
+        self.assertEqual(hints["os_build_hints"], ["26300"])
+        self.assertIn("DeviceLost", hints["symptom_hints"])
+        self.assertIn("Rollback", hints["workaround_mentions"])
+        self.assertNotIn("failed", str(hints))
 
     def test_review_preserves_unverified_source_class(self):
         draft = {"id": "candidate", "provider": "Nvidia", "provider_hints": ["Nvidia"], "section": "community",

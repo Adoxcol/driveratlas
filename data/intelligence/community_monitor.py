@@ -12,6 +12,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from monitor import ROOT, MAX_BYTES, save_json
+from community_extract import extract_hints
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -59,6 +60,7 @@ def issue_candidate(issue, repository):
         "provider_hints": hints, "source_kind": "ForumReport", "url": issue["html_url"],
         "section": "community", "excerpt": safe_title(title), "driver_version_hints": versions,
         "repository": repository, "created_at": issue.get("created_at"), "updated_at": issue.get("updated_at"),
+        **extract_hints(title, body[:80000]),
     }
 
 
@@ -104,7 +106,8 @@ def forum_search(source):
         candidates.append({"id": hashlib.sha256(("community\0" + url).encode()).hexdigest()[:24],
                            "provider": "Nvidia", "provider_hints": ["Nvidia"], "source_kind": "ForumReport",
                            "url": url, "section": "community", "excerpt": safe_title(title),
-                           "driver_version_hints": versions, "feed": feed, "created_at": created_at})
+                           "driver_version_hints": versions, "feed": feed, "created_at": created_at,
+                           **extract_hints(title, body[:80000])})
     return candidates
 
 
