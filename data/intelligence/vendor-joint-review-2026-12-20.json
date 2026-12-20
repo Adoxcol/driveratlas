@@ -1,0 +1,42 @@
+[
+  {
+    "candidate_id": "159f9dfa16afd952341f8df8",
+    "status": "deferred",
+    "source_url": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-12-1.html",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Codex verified the open issue in AMD Adrenalin 26.12.1 for Assassin’s Creed Black Flag Resynced on RX 7000 cards. Agree with Gemini on relevance. The document lists two Windows Driver Store versions, 32.0.32031.5009 and 32.0.21045.35002; verify the appropriate signed display INF and applicable PCI hardware mapping before publishing a device-specific advisory."
+  },
+  {
+    "candidate_id": "22429e9032c561301d21cc96",
+    "status": "deferred",
+    "source_url": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-11-2.html",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Codex verified the OBS Studio streaming crash/timeout fix in AMD 26.11.2 for RX 9000 cards. Agree with Gemini on the fix. The existing signed 26.11.2 INF pilot covers one RX 7900 XTX board, outside the named RX 9000 family. Verify the relevant RX 9000 PCI device and release branch before publishing."
+  },
+  {
+    "candidate_id": "36a584b4e5eed8b2869323a4",
+    "status": "deferred",
+    "source_url": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-11-2.html",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Codex verified the Phantom Blade Zero character hair corruption fix in AMD 26.11.2 for RX 9000 cards. Agree with Gemini on vendor evidence. A signed RX 9000 package/PCI match and correct four-part installed driver version are still needed; the RX 7900 XTX pilot cannot establish that match."
+  },
+  {
+    "candidate_id": "3a98c7562c0cdc288bcfb755",
+    "status": "deferred",
+    "source_url": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-12-1.html",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Codex verified the fixed Call of Duty Modern Warfare Remastered visual corruption issue in AMD 26.12.1 for RX 9000 cards. Agree with Gemini that it is relevant. Exact RX 9000 PCI device and corresponding branch of the two listed driver-store versions require signed INF proof."
+  },
+  {
+    "candidate_id": "3fece125ed0cd331c4d8878e",
+    "status": "rejected",
+    "source_url": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-11-2.html",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Codex verified the vendor note, but the described installation problem is limited regional access to the AI Bundle’s external dependency hosts. Gemini correctly identified a documented open issue; it lacks a graphics-driver-specific fault or affected hardware scope, so exclude it from device-driver Intelligence."
+  }
+]
