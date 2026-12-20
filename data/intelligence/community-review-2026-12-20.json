@@ -1,0 +1,129 @@
+[
+  {
+    "candidate_id": "46196518cc5a6e4a50d9015f",
+    "status": "approved",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1674",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Codex checked the original issue: GPU, affected driver, Windows build and previous-version comparison are explicitly recorded. Agree with Gemini that this is a specific community report; retain unverified classification.",
+    "report": {
+      "provider": "Intel",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1674",
+      "published_on": "2026-12-16",
+      "driver_version": "32.0.101.9261",
+      "hardware_model": "Intel Arc B580",
+      "configuration": "PXPlay 3.2.0; Vulkan HEVC decoding; Windows 11 26H2",
+      "summary": "Reporter observed repeatable PXPlay crashes when ending Vulkan streams on this driver. The same system reportedly ended sessions successfully on 32.0.101.9175. Driver causation awaits independent reproduction.",
+      "category": "GamingCrash",
+      "severity": "High",
+      "resolved": false,
+      "os_family": "Windows11",
+      "hardware_vendor_id": "8086",
+      "hardware_device_id": "E20B",
+      "os_build": "26300",
+      "workaround": "Reporter says 32.0.101.9175 and switching PXPlay to D3D12 avoided the teardown crash."
+    }
+  },
+  {
+    "candidate_id": "aa10506231acd9124f3c9f57",
+    "status": "approved",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1683",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Codex verified the reported driver, model, display configuration and symptoms. Gemini suggested DDU as a workaround, but the original explicitly says it failed; removed workaround and categorized the current freeze separately from historical BSODs.",
+    "report": {
+      "provider": "Intel",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1683",
+      "published_on": "2026-12-19",
+      "driver_version": "32.0.101.9261",
+      "hardware_model": "Intel Arc B580 Limited Edition",
+      "configuration": "Windows 11 26H2; DisplayPort 1920x1080; single monitor; Roblox alt-tab",
+      "summary": "Reporter describes repeated display freezes and an eventual forced shutdown, with LiveKernelEvent 1cc on the specified driver. A clean reinstall reportedly failed to resolve the problem.",
+      "category": "Other",
+      "severity": "High",
+      "resolved": false,
+      "os_family": "Windows11",
+      "multi_monitor": false
+    }
+  },
+  {
+    "candidate_id": "42529c032bb7743dd71484cf",
+    "status": "approved",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1673",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Codex checked the original reported D3D11 benchmark, GPU and driver. Agrees with Gemini on a specific performance complaint; the source reports GPU engine utilization, not high CPU usage. Source notes AI-assisted analysis, so evidence remains unverified.",
+    "report": {
+      "provider": "Intel",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1673",
+      "published_on": "2026-12-15",
+      "driver_version": "32.0.101.9261",
+      "hardware_model": "Intel Arc B580",
+      "configuration": "Windows 11 26H2; RDP; cross-device D3D11 shared texture readback",
+      "summary": "Reporter measured slow cross-device shared texture readbacks on Arc B580, with elevated 3D engine usage during RDP. A two-stage copy through local VRAM reportedly improved throughput in their benchmark.",
+      "category": "Other",
+      "severity": "Medium",
+      "resolved": false,
+      "os_family": "Windows11",
+      "os_build": "26300",
+      "workaround": "For developers, reporter tested an intermediate local VRAM copy before staging readback."
+    }
+  },
+  {
+    "candidate_id": "fce9c949291515e09a86e9a4",
+    "status": "approved",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1685",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Codex checked the GPU, exact version, Windows build, reported measurements and VSync comparison. Agree with Gemini on community relevance; no independently reproduced defect or established affected version range.",
+    "report": {
+      "provider": "Intel",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1685",
+      "published_on": "2026-12-19",
+      "driver_version": "32.0.101.9261",
+      "hardware_model": "Intel Arc A770 Graphics",
+      "configuration": "Windows 11 26H2; OpenGL; high-rate fence operations in Minecraft Java and WGL reproducer",
+      "summary": "Reporter observed severe desktop input lag and many short-lived graphics driver threads at high OpenGL fence rates. VSync reportedly reduced the problem. Earlier driver versions also showed the symptom.",
+      "category": "Stuttering",
+      "severity": "High",
+      "resolved": false,
+      "os_family": "Windows11",
+      "os_build": "26300",
+      "workaround": "Reporter observed that enabling VSync reduced thread creation and prevented freezes on their system."
+    }
+  },
+  {
+    "candidate_id": "bb75f5b1a442889e43a4ada1",
+    "status": "approved",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1565",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Codex verified model, exact driver, version and scenario in the original report. Agree with Gemini recommendation; causation and workaround remain unconfirmed.",
+    "report": {
+      "provider": "Intel",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1565",
+      "published_on": "2026-09-26",
+      "driver_version": "32.0.101.9034",
+      "hardware_model": "Intel Arc B390 GPU",
+      "configuration": "Windows 11 25H2; OneXPlayer 3; No Man’s Sky Cosmos v7.05; Vulkan",
+      "summary": "Reporter says the visual output stops updating near the end of world loading in No Man’s Sky, while game audio continues. Changing graphics quality did not resolve the issue.",
+      "category": "GamingCrash",
+      "severity": "Medium",
+      "resolved": false,
+      "os_family": "Windows11"
+    }
+  },
+  {
+    "candidate_id": "c1746c231029babac6915063",
+    "status": "rejected",
+    "source_url": "https://github.com/godotengine/godot/issues/126525",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "reason": "Codex checked the original issue and agrees with Gemini: the reported failure is a headless Godot C# editor startup regression between engine versions on the same hardware and drivers. No driver-dependent reproduction is reported."
+  }
+]
