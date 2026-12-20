@@ -411,6 +411,8 @@ pub enum DriverReleaseChannel {
     Beta,
     Oem,
     Inbox,
+    Published,
+    Unknown,
 }
 
 impl DriverReleaseChannel {
@@ -422,6 +424,8 @@ impl DriverReleaseChannel {
             Self::Beta => "Beta",
             Self::Oem => "OEM",
             Self::Inbox => "Inbox",
+            Self::Published => "Published driver",
+            Self::Unknown => "Unconfirmed release channel",
         }
     }
 }
@@ -456,6 +460,8 @@ pub struct VersionComparison {
     pub installed_version: Option<DriverVersion>,
     pub recommended_candidate: Option<DriverCandidate>,
     pub latest_candidate: Option<DriverCandidate>,
+    #[serde(default)]
+    pub rollback_candidate: Option<DriverCandidate>,
     pub all_candidates: Vec<DriverCandidate>,
     pub state: RecommendationState,
     pub reason: String,
@@ -494,10 +500,16 @@ pub fn evaluate_device_candidates(
         }) || (candidate.provider == ProviderId::Nvidia && candidate.model_confirmed
             && candidate.matched_hwid.is_none() && candidate.match_rank.is_none())
     };
-    let eligible = |candidate: &DriverCandidate| {
-        (allows_beta || candidate.release_channel != DriverReleaseChannel::Beta)
-            && matches_device(candidate)
+    let release_allowed = |candidate: &DriverCandidate| {
+        allows_beta || !matches!(candidate.release_channel, DriverReleaseChannel::Beta | DriverReleaseChannel::Unknown)
     };
+    let eligible = |candidate: &DriverCandidate| release_allowed(candidate) && matches_device(candidate) && candidate.version.is_some();
+    let rollback_candidate = device.driver_version.and_then(|installed| candidates.iter()
+        .filter(|candidate| matches_device(candidate)
+            && matches!(candidate.match_rank, Some(HwidMatchRank::ExactHardwareIdWithSubsys { .. } | HwidMatchRank::ExactHardwareId { .. }))
+            && !matches!(candidate.release_channel, DriverReleaseChannel::Beta | DriverReleaseChannel::Unknown)
+            && candidate.version.is_some_and(|version| version < installed))
+        .max_by_key(|candidate| candidate.version).cloned());
     if device.problem_code == Some(22) || (device.has_problem && !missing_driver) {
         return VersionComparison {
             device_instance_id: device.instance_id.clone(),
@@ -509,6 +521,7 @@ pub fn evaluate_device_candidates(
                 .filter(|candidate| eligible(candidate))
                 .max_by_key(|candidate| candidate.version)
                 .cloned(),
+            rollback_candidate,
             all_candidates: candidates,
             state: RecommendationState::DeviceProblem,
             reason: device.problem_description.clone()
@@ -536,6 +549,7 @@ pub fn evaluate_device_candidates(
             installed_version: device.driver_version,
             recommended_candidate: None,
             latest_candidate: None,
+            rollback_candidate: None,
             all_candidates: Vec::new(),
             state,
             reason,
@@ -561,7 +575,7 @@ pub fn evaluate_device_candidates(
 
     let recommended_candidate = candidates
         .iter()
-        .filter(|candidate| eligible(candidate))
+        .filter(|candidate| eligible(candidate) && (missing_driver || device.driver_version.is_none_or(|installed| candidate.version.is_some_and(|version| version > installed))))
         .max_by(|a, b| {
             let score_a = candidate_suitability(device, a, channel);
             let score_b = candidate_suitability(device, b, channel);
@@ -573,8 +587,7 @@ pub fn evaluate_device_candidates(
     let (state, reason) = match (&installed_version, &recommended_candidate) {
         (_, None) => {
             let has_unconfirmed_package = candidates.iter().any(|candidate| {
-                (allows_beta || candidate.release_channel != DriverReleaseChannel::Beta)
-                    && !matches_device(candidate)
+                release_allowed(candidate) && !matches_device(candidate)
             });
             let state = if missing_driver {
                 RecommendationState::MissingDriver
@@ -585,13 +598,15 @@ pub fn evaluate_device_candidates(
             };
             let reason = if has_unconfirmed_package {
                 "Search found packages, but their hardware compatibility could not be confirmed."
+            } else if candidates.iter().all(|candidate| !release_allowed(candidate)) {
+                "The selected channel excludes beta and unconfirmed releases."
             } else {
-                "Only beta packages were found. The selected channel excludes beta drivers."
+                "No newer eligible compatible driver was found."
             };
             (state, reason.into())
         }
         (None, Some(rec)) => (
-            if (rec.model_confirmed && rec.match_rank.is_none()) || matches!(rec.match_rank, Some(HwidMatchRank::CompatibleId { .. })) { RecommendationState::UseCaution } else { RecommendationState::Recommended },
+            if !missing_driver || (rec.model_confirmed && rec.match_rank.is_none()) || matches!(rec.match_rank, Some(HwidMatchRank::CompatibleId { .. })) { RecommendationState::UseCaution } else { RecommendationState::Recommended },
             format!(
                 "Compatible driver {} found via {}.",
                 rec.version_raw,
@@ -654,6 +669,7 @@ pub fn evaluate_device_candidates(
             recommended_candidate
         },
         latest_candidate,
+        rollback_candidate,
         all_candidates: candidates,
         state,
         reason,
@@ -672,7 +688,7 @@ fn channel_preference(c: &DriverCandidate, channel: RecommendationChannel) -> u8
     match (channel, c.release_channel) {
         (RecommendationChannel::Gaming, DriverReleaseChannel::GameReady) => 4,
         (RecommendationChannel::Stable, DriverReleaseChannel::Oem) => 4,
-        (RecommendationChannel::Stable, DriverReleaseChannel::Whql) => 3,
+        (RecommendationChannel::Stable, DriverReleaseChannel::Whql | DriverReleaseChannel::Published) => 3,
         (RecommendationChannel::Stable, DriverReleaseChannel::Studio) => 3,
         (RecommendationChannel::Security, _) if c.is_security_update => 5,
         _ => 1,
@@ -844,6 +860,17 @@ mod tests {
         candidate.match_rank = Some(HwidMatchRank::ExactHardwareIdWithSubsys { hwid_index: 0 });
         candidate.matched_hwid = Some(r"PCI\VEN_10DE&DEV_2786&SUBSYS_12345678".into());
         assert!(evaluate_device_candidates(&dev, vec![candidate], RecommendationChannel::Stable).update_candidate().is_none());
+    }
+
+    #[test]
+    fn older_matching_release_does_not_hide_a_newer_update() {
+        let dev = test_device(DriverPackageType::OemDch, Some(DriverVersion::new(2, 0, 0, 0)));
+        let older = test_candidate(DriverVersion::new(1, 0, 0, 0), DriverPackageType::OemDch, DriverReleaseChannel::Oem);
+        let newer = test_candidate(DriverVersion::new(3, 0, 0, 0), DriverPackageType::GenericDch, DriverReleaseChannel::Whql);
+        let result = evaluate_device_candidates(&dev, vec![older, newer], RecommendationChannel::Stable);
+        assert_eq!(result.state, RecommendationState::UseCaution);
+        assert_eq!(result.update_candidate().unwrap().version, Some(DriverVersion::new(3, 0, 0, 0)));
+        assert_eq!(result.rollback_candidate.unwrap().version, Some(DriverVersion::new(1, 0, 0, 0)));
     }
 
     #[test]

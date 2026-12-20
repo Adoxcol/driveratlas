@@ -1,8 +1,8 @@
 use crate::allowlist::validate_download_url;
-use crate::{DiscoveryContext, DriverProvider, ProviderError};
+use crate::{DiscoveryContext, DriverProvider, ProviderError, published_release_channel};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use driveratlas_core::{
-    DeviceClass, DeviceRecord, DriverCandidate, DriverPackageType, DriverReleaseChannel,
+    DeviceClass, DeviceRecord, DriverCandidate, DriverPackageType,
     DriverVersion, HwidMatchRank, ParsedHardwareId, ProviderId, match_hwid_rank,
 };
 use reqwest::blocking::Client;
@@ -135,7 +135,7 @@ impl MicrosoftCatalogProvider {
             let version_raw = cells[5].text().collect::<String>().trim().to_string();
             let size_raw = cells[6].text().collect::<String>().trim().to_string();
 
-            let version = version_raw.parse::<DriverVersion>().ok();
+            let version = (version_raw.split('.').count() == 4).then(|| version_raw.parse::<DriverVersion>().ok()).flatten();
             let size_bytes = parse_human_size(&size_raw);
 
             let details_url = update_id.map(|uid| {
@@ -149,6 +149,7 @@ impl MicrosoftCatalogProvider {
                 }
             }
 
+            let release_channel = published_release_channel(&title);
             results.push(DriverCandidate {
                 provider: ProviderId::MicrosoftCatalog,
                 title,
@@ -168,7 +169,7 @@ impl MicrosoftCatalogProvider {
                 size_bytes,
                 expected_sha256: None,
                 package_type: DriverPackageType::GenericDch,
-                release_channel: DriverReleaseChannel::Whql,
+                release_channel,
                 supported_os: if products.is_empty() {
                     Vec::new()
                 } else {

@@ -155,22 +155,18 @@ impl NvidiaProvider {
                 .details_url
                 .filter(|u| validate_download_url(ProviderId::Nvidia, u).is_ok());
 
-            let is_beta = info.is_beta.as_deref() == Some("1");
+            let name = info.name.as_deref().unwrap_or_default().to_ascii_lowercase();
+            let is_beta = info.is_beta.as_deref() == Some("1") || name.contains("beta") || name.contains("hotfix") || name.contains("preview");
             let is_whql = info.is_whql.as_deref() == Some("1");
             let channel = if is_beta {
                 DriverReleaseChannel::Beta
-            } else if info
-                .name
-                .as_deref()
-                .unwrap_or("")
-                .to_ascii_lowercase()
-                .contains("studio")
+            } else if is_whql && name.contains("studio")
             {
                 DriverReleaseChannel::Studio
             } else if is_whql {
                 DriverReleaseChannel::GameReady
             } else {
-                DriverReleaseChannel::Whql
+                DriverReleaseChannel::Unknown
             };
 
             let normalized_ver = normalize_nvidia_marketing_to_windows(&version_raw);

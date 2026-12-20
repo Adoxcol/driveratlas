@@ -2,7 +2,7 @@ use clap::{Parser, Subcommand};
 use driveratlas_core::{DeviceClass, ProviderId, RecommendationChannel};
 use driveratlas_providers::downloader::{DownloadRequest, default_downloads_dir, download_and_verify};
 use driveratlas_providers::intelligence_client::{
-    IntelligenceClient, IntelligenceQueryPayload, infer_device_provider_id,
+    IntelligenceClient, IntelligenceQueryPayload, infer_device_provider_id, check_update_reputation,
 };
 use driveratlas_providers::registry::ProviderRegistry;
 use driveratlas_reputation::{HardwareProfile, ReputationAssessment};
@@ -65,6 +65,9 @@ enum Commands {
         /// Recommendation channel (Stable, Gaming, Latest, Security, Custom)
         #[arg(long, default_value = "Stable")]
         channel: String,
+        /// Optional Intelligence server to check proposed driver evidence
+        #[arg(long)]
+        server: Option<String>,
         /// Output comparison results as JSON
         #[arg(long)]
         json: bool,
@@ -292,6 +295,7 @@ fn main() {
             device,
             offline,
             channel,
+            server,
             json,
         } => {
             let scanner = WindowsHardwareScanner;
@@ -304,7 +308,22 @@ fn main() {
             };
             let rec_channel = RecommendationChannel::from_label(&channel);
             let registry = ProviderRegistry::new(!offline);
-            let discovery = registry.check_scan(&report, rec_channel, device.as_deref());
+            let mut discovery = registry.check_scan(&report, rec_channel, device.as_deref());
+            if !offline && let Some(url) = server {
+                match IntelligenceClient::new(&url) {
+                    Ok(client) => {
+                        for cmp in &mut discovery.comparisons {
+                            if let Some(dev) = report.devices.iter().find(|dev| dev.instance_id == cmp.device_instance_id) {
+                                if let Err(error) = check_update_reputation(&client, dev, &report.system_info, rec_channel, None, cmp) {
+                                    discovery.warnings.push(format!("Intelligence update check incomplete: {error}"));
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    Err(error) => discovery.warnings.push(format!("Intelligence update check unavailable: {error}")),
+                }
+            }
 
             if json {
                 match serde_json::to_string_pretty(&discovery) {
@@ -353,6 +372,9 @@ fn main() {
                         truncate(&prov, 20),
                         cmp.state.label()
                     );
+                    if let Some(older) = &cmp.rollback_candidate {
+                        println!("  Older matching release: {} (verify before rollback)", older.version_raw);
+                    }
                 }
             }
         }

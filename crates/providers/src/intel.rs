@@ -82,7 +82,7 @@ impl IntelProvider {
                 size_bytes: None,
                 expected_sha256: None,
                 package_type: DriverPackageType::GenericDch,
-                release_channel: DriverReleaseChannel::Whql,
+                release_channel: DriverReleaseChannel::Unknown,
                 supported_os: vec!["Windows 10/11 x64".to_string()],
                 // This search response names packages but has no supported hardware IDs.
                 matched_hwid: None,

@@ -1,6 +1,6 @@
-use crate::{DiscoveryContext, DriverProvider, ProviderError};
+use crate::{DiscoveryContext, DriverProvider, ProviderError, published_release_channel};
 use driveratlas_core::{
-    DeviceRecord, DriverCandidate, DriverPackageType, DriverReleaseChannel, DriverVersion,
+    DeviceRecord, DriverCandidate, DriverPackageType, DriverVersion,
     ProviderId, match_hwid_rank,
 };
 use windows::Win32::Foundation::{RPC_E_CHANGED_MODE, VARIANT_BOOL};
@@ -183,7 +183,7 @@ pub fn ole_date_to_iso(ole_date: f64) -> Option<String> {
 pub fn extract_version_from_title(title: &str) -> Option<DriverVersion> {
     for token in title.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
         let trimmed = token.trim_matches(|c: char| !c.is_ascii_digit() && c != '.');
-        if trimmed.matches('.').count() >= 2 {
+        if trimmed.matches('.').count() == 3 {
             if let Ok(v) = trimmed.parse::<DriverVersion>() {
                 return Some(v);
             }
@@ -233,7 +233,7 @@ impl DriverProvider for WuaProvider {
                     size_bytes: entry.size_bytes,
                     expected_sha256: None,
                     package_type: DriverPackageType::GenericDch,
-                    release_channel: DriverReleaseChannel::Whql,
+                    release_channel: published_release_channel(&entry.title),
                     supported_os: vec![ctx.system_info.os_summary()],
                     matched_hwid: Some(entry.hardware_id.clone()),
                     match_rank: Some(rank),

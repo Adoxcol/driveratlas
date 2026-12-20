@@ -1,7 +1,7 @@
 use crate::ProviderError;
 use crate::allowlist::AllowlistError;
-use driveratlas_core::{ProviderId, RecommendationChannel};
-use driveratlas_reputation::{EvidenceReport, FeedbackOutcome, FeedbackSubmission, HardwareProfile, ReputationAssessment};
+use driveratlas_core::{DeviceRecord, ProviderId, RecommendationChannel, RecommendationState, SystemInfo, VersionComparison};
+use driveratlas_reputation::{Applicability, EvidenceReport, FeedbackOutcome, FeedbackSubmission, HardwareProfile, IssueCategory, IssueSeverity, ReputationAssessment, SourceKind};
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -100,6 +100,72 @@ impl IntelligenceClient {
             .json(submission).send()?.error_for_status()?;
         Ok(())
     }
+}
+
+/// Query the proposed version using the same hardware profile as the installed-driver
+/// Intelligence page. A missing assessment preserves ordinary compatibility results.
+pub fn check_update_reputation(
+    client: &IntelligenceClient,
+    device: &DeviceRecord,
+    system: &SystemInfo,
+    channel: RecommendationChannel,
+    multi_monitor: Option<bool>,
+    comparison: &mut VersionComparison,
+) -> Result<(), ProviderError> {
+    let Some(version) = comparison.update_candidate().and_then(|candidate| candidate.version) else { return Ok(()); };
+    let hwid = device.primary_parsed_hwid.as_ref();
+    let vendor = hwid.and_then(|id| id.vendor_id.as_deref());
+    let provider = infer_device_provider_id(device.driver_provider.as_deref(), vendor);
+    let version_key = version.vendor_display(vendor).unwrap_or_else(|| version.to_string());
+    let payload = IntelligenceQueryPayload {
+        provider, driver_version: version_key, channel,
+        hardware_profile: HardwareProfile {
+            vendor_id: hwid.and_then(|id| id.vendor_id.clone()),
+            device_id: hwid.and_then(|id| id.device_id.clone()),
+            subsys_id: hwid.and_then(|id| id.subsys_id.clone()),
+            hardware_revision: hwid.and_then(|id| id.rev.clone()),
+            os_build: Some(system.build_number.clone()), is_oem_system: system.is_oem_system, multi_monitor,
+        },
+    };
+    let assessment = client.query_reputation(&payload)?;
+    if assessment.provider != payload.provider || assessment.driver_version != payload.driver_version {
+        return Err(ProviderError::Parse("Intelligence response did not match the proposed driver".into()));
+    }
+    apply_update_assessment(comparison, &assessment);
+    Ok(())
+}
+
+fn apply_update_assessment(comparison: &mut VersionComparison, assessment: &ReputationAssessment) {
+    let Some(candidate) = comparison.recommended_candidate.as_mut() else { return; };
+    let relevant_official = |entry: &&driveratlas_reputation::EvidenceLink| {
+        matches!(entry.source_kind, SourceKind::OfficialErrata | SourceKind::SecurityAdvisory)
+            && entry.applicability != Applicability::OtherConfiguration
+    };
+    let known = assessment.evidence.iter().filter(relevant_official).filter(|e| !e.resolved).collect::<Vec<_>>();
+    let security_fix = assessment.evidence.iter().filter(relevant_official).any(|e| e.resolved
+        && e.category == IssueCategory::SecurityVulnerability
+        && matches!(e.applicability, Applicability::MatchesProfile | Applicability::Unspecified));
+    let fixes = assessment.evidence.iter().filter(relevant_official).filter(|e| e.resolved).count();
+    let community = assessment.evidence.iter().filter(|e| e.source_kind == SourceKind::ForumReport && e.applicability != Applicability::OtherConfiguration).count();
+    candidate.known_issues_summary = (!known.is_empty()).then(|| known.iter().take(2).map(|e| e.summary.as_str()).collect::<Vec<_>>().join("; "));
+    candidate.is_security_update = security_fix;
+    if assessment.recommendation == RecommendationState::Avoid {
+        comparison.state = RecommendationState::Avoid;
+        comparison.reason = "Intelligence identified a verified applicable critical issue. Review its source before selecting another release.".into();
+    } else if assessment.recommendation == RecommendationState::UseCaution || known.iter().any(|entry| entry.severity >= IssueSeverity::Medium) {
+        comparison.state = RecommendationState::UseCaution;
+        comparison.reason.push_str(" Intelligence lists a potential applicable issue; review the source and configuration.");
+    } else if security_fix && comparison.state == RecommendationState::Recommended {
+        comparison.state = RecommendationState::SecurityUpdate;
+        comparison.reason.push_str(" Official security fix documented for this release.");
+    }
+    if let Some(summary) = &candidate.known_issues_summary {
+        comparison.reason.push_str(" Known issues: ");
+        comparison.reason.push_str(summary);
+    }
+    if fixes > 0 { comparison.reason.push_str(&format!(" {fixes} documented fix(es).")); }
+    if community > 0 { comparison.reason.push_str(&format!(" {community} unverified community report(s).")); }
+    if assessment.global.score.is_none() { comparison.reason.push_str(" Stability score unavailable."); }
 }
 
 pub fn feedback_for_device(

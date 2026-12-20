@@ -11,7 +11,7 @@ use driveratlas_providers::downloader::{
     DownloadRequest, DownloadResult, default_downloads_dir, download_and_verify,
 };
 use driveratlas_providers::intelligence_client::{
-    IntelligenceClient, IntelligenceQueryPayload, feedback_for_device, infer_device_provider_id,
+    IntelligenceClient, IntelligenceQueryPayload, feedback_for_device, infer_device_provider_id, check_update_reputation,
     validate_server_base_url,
 };
 use driveratlas_providers::registry::ProviderRegistry;
@@ -639,12 +639,12 @@ fn trigger_update_check(window: DriverAtlasWindow, state: Arc<Mutex<AppState>>) 
     if window.get_checking_updates() {
         return;
     }
-    let (report, channel) = {
+    let (report, channel, intelligence_url, multi_monitor) = {
         let st = state.lock().unwrap();
         let Some(ref r) = st.latest_report else {
             return;
         };
-        (r.clone(), st.channel)
+        (r.clone(), st.channel, st.intelligence_url.clone(), st.multi_monitor)
     };
 
     window.set_checking_updates(true);
@@ -654,7 +654,22 @@ fn trigger_update_check(window: DriverAtlasWindow, state: Arc<Mutex<AppState>>) 
 
     std::thread::spawn(move || {
         let registry = ProviderRegistry::new(true);
-        let discovery = registry.check_scan(&report, channel, None);
+        let mut discovery = registry.check_scan(&report, channel, None);
+        if !intelligence_url.is_empty() {
+            match IntelligenceClient::new(&intelligence_url) {
+                Ok(client) => {
+                    for comparison in &mut discovery.comparisons {
+                        if let Some(device) = report.devices.iter().find(|device| device.instance_id == comparison.device_instance_id) {
+                            if let Err(error) = check_update_reputation(&client, device, &report.system_info, channel, multi_monitor, comparison) {
+                                discovery.warnings.push(format!("Intelligence update check incomplete: {error}"));
+                                break;
+                            }
+                        }
+                    }
+                }
+                Err(error) => discovery.warnings.push(format!("Intelligence update check unavailable: {error}")),
+            }
+        }
 
         let _ = slint::invoke_from_event_loop(move || {
             let Some(win) = weak.upgrade() else {
@@ -669,7 +684,7 @@ fn trigger_update_check(window: DriverAtlasWindow, state: Arc<Mutex<AppState>>) 
 
             {
                 let mut st = state.lock().unwrap();
-                if st.channel != channel || st.latest_report.as_ref().map(|r| &r.scan_id) != Some(&report.scan_id) {
+                if st.channel != channel || st.intelligence_url != intelligence_url || st.multi_monitor != multi_monitor || st.latest_report.as_ref().map(|r| &r.scan_id) != Some(&report.scan_id) {
                     return;
                 }
                 st.comparisons.clear();
@@ -1141,7 +1156,10 @@ fn comparison_to_update_row(cmp: &VersionComparison) -> UpdateRow {
         reviewable: cmp.update_candidate().is_some(),
         status_label: cmp.state.label().into(),
         status_level: state_to_level(cmp.state),
-        reason: cmp.reason.as_str().into(),
+        reason: match cmp.rollback_candidate.as_ref() {
+            Some(older) => format!("{} Older matching release: {} (verify before rollback).", cmp.reason, older.version_raw).into(),
+            None => cmp.reason.as_str().into(),
+        },
         size_label: size_label.into(),
     }
 }

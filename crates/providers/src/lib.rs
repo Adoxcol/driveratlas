@@ -44,3 +44,14 @@ pub trait DriverProvider: Send + Sync {
         ctx: &DiscoveryContext<'_>,
     ) -> Result<Vec<DriverCandidate>, ProviderError>;
 }
+
+/// Microsoft publishes drivers through its update channels, but a search result
+/// does not independently prove WHQL status. Keep preview labels explicit.
+pub(crate) fn published_release_channel(title: &str) -> driveratlas_core::DriverReleaseChannel {
+    let lower = title.to_ascii_lowercase();
+    if lower.contains("beta") || lower.contains("preview") || lower.contains("hotfix") {
+        driveratlas_core::DriverReleaseChannel::Beta
+    } else {
+        driveratlas_core::DriverReleaseChannel::Published
+    }
+}
