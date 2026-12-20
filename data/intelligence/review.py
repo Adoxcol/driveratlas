@@ -12,11 +12,14 @@ from community_monitor import issue_url_allowed, forum_url_allowed
 
 def load_drafts(work):
     drafts = {}
+    snapshots = []
     for path in sorted(work.glob("*/*.json")):
         if path.name == "latest.json" or len(path.stem) != 64:
             continue
         snapshot = json.loads(path.read_text(encoding="utf-8"))
-        for draft in snapshot["drafts"]:
+        snapshots.append((snapshot.get("checked_at", ""), path.name, snapshot["drafts"]))
+    for _, _, items in sorted(snapshots, key=lambda item: item[:2]):
+        for draft in items:
             drafts[draft["id"]] = draft
     return drafts
 
