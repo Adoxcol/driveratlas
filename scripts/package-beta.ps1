@@ -42,11 +42,11 @@ try {
         Copy-Item -LiteralPath $file.source -Destination (Join-Path $stage $file.name) -Force
     }
     if ($SigningThumbprint) {
-        foreach ($name in @('driveratlas-desktop.exe','driveratlas.exe','check-update.ps1')) {
-            $signature = Set-AuthenticodeSignature -FilePath (Join-Path $stage $name) -Certificate $certificate `
+        foreach ($signedFile in @('driveratlas-desktop.exe','driveratlas.exe','check-update.ps1')) {
+            $signature = Set-AuthenticodeSignature -FilePath (Join-Path $stage $signedFile) -Certificate $certificate `
                 -TimestampServer $TimestampServer.AbsoluteUri -HashAlgorithm SHA256
             if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $certificate.Thumbprint) {
-                throw "Authenticode verification failed after signing $name."
+                throw "Authenticode verification failed after signing $signedFile."
             }
         }
     }
