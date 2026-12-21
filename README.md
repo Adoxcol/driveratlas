@@ -115,6 +115,8 @@ sh data/intelligence/export-feedback.sh driveratlas-intelligence-intelligence-1 
 
 Keep the exported feedback private. For reproducible driver tests, use the checklist in `BETA.md` and the Driver outcome issue form. Verify the hardware, installed version, use scenario, observations and recovery results before accepting an outcome into the scoring evaluation.
 
+For the homelab deployment, publish the approved review queue from the Docker host using `sh data/intelligence/publish-approved.sh`. It validates the approved reports again and submits them through a temporary isolated authenticated server. Repeated imports reuse the curator IDs, and community reports retain their unverified classification.
+
 ### Scoring evaluation
 
 Use the evaluation tool to archive predictions before the test period, then compare them with independently reviewed outcomes for those same drivers and contributors. Keep the prediction and outcome files in the private work directory. Use the stability dimension from the actual assessment, and treat an unavailable score as an abstention. The evaluator excludes unverified, duplicate, mismatched, and pre-prediction outcomes, and reports coverage, descriptive Brier score and observed working rates by score band.
