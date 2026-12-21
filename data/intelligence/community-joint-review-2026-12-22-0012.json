@@ -1,0 +1,42 @@
+[
+  {
+    "candidate_id": "1b39db618686f2354d0f8327",
+    "status": "rejected",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/5",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "reason": "Original thread and comments confirm GeForce GT 630 with driver 353.62 on Windows 10 Insider Preview build 10162, SDK 10240 and VS 2015. The reporter confirms the sample runs with /warp after a device/feature-not-supported error. The source does not identify the GT 630 Fermi/Kepler variant; discussion attributes failure to Direct3D 12/WDDM feature support, not a driver stability defect. Gemini could not retrieve the source; independent review rejects this compatibility prerequisite issue."
+  },
+  {
+    "candidate_id": "86ea89d8416630112d64332d",
+    "status": "rejected",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/6",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "reason": "Original thread describes Windows 10 Home, an Intel i7-3610QM laptop with GTX 670M, unspecified latest 64-bit drivers, and unsupported device interface or feature level errors in the samples. DirectX 11 worked; the reporter confirms /warp worked. Comments identify lack of WDDM 2.0 support and possible adapter-selection behavior. No exact installed driver version or evidence of a version-specific driver defect. Reject."
+  },
+  {
+    "candidate_id": "c06705dc03c2610ec1cd24ca",
+    "status": "rejected",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/28",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "reason": "Original thread confirms GTX 970M, 353.62, Windows 10 Home x64 build 10240, reported PCI 10DE:13D8 subsystem 06881028, and access violation during ModelViewer shutdown. Crash persisted with 358.50; Intel adapter avoided that crash but had other rendering behavior. The maintainer could not reproduce and subsequently identified the original crash as a bug already fixed by Microsoft developers for a later Windows release. The separate ResizeBuffers error was a distinct issue referred to NVIDIA. Reject the original crash as a driver-specific report; the source does not establish driver causation. Gemini incorrectly said the version was absent."
+  },
+  {
+    "candidate_id": "4f00c090f06a05379abff1b0",
+    "status": "rejected",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/184",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "reason": "Original source and replies are a feature/sample request about HDR10, DXGI 1.5 and Shader Model 6.0 around Windows Anniversary Update. RX 480, Pascal and Skylake are mentioned as examples in questions about future support. No installed version, failing reproduction, reported specific device outcome or workaround. Agree with Gemini and reject."
+  },
+  {
+    "candidate_id": "f7e24c3db3dea7a439e74d8b",
+    "status": "rejected",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/337",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "reason": "Original source names GTX 1050 Ti with NVIDIA 391.35, Windows 10 RS4 and VS 2017. The sample shader compilation failed with missing fallback symbol and missing DXIL library warning. Maintainer identified incompatible SDK/sample binaries and advised matching master source to the V1.0 binary package; reporter confirmed the problem was fixed. No driver defect supported. Gemini missed the source's explicit version and model; reject as SDK setup mismatch."
+  }
+]
