@@ -107,6 +107,14 @@ After a fresh scan and Intelligence query, choose **Give feedback** on a driver,
 
 An operator can accept feedback by starting the server with `--enable-feedback` and exposing `POST /v1/feedback`. It is disabled by default. Feedback is stored in a separate, limited inbox and repeat submissions for the same contributor, hardware, and driver update the existing entry. Authorized curators can retrieve it through `GET /v1/feedback/inbox` using the report-write bearer token. Self-reported outcomes require verification before they can inform reputation scores.
 
+The hosted beta Intelligence endpoint is `https://driveratlas-intel.themozlab.com`. It accepts opt-in feedback and publicly exposes only health, reputation queries and feedback submission. The private inbox can be exported on the Docker host without exposing curator APIs or a standing public credential:
+
+```bash
+sh data/intelligence/export-feedback.sh driveratlas-intelligence-intelligence-1 /private/work/feedback.json
+```
+
+Keep the exported feedback private. For reproducible driver tests, use the checklist in `BETA.md` and the Driver outcome issue form. Verify the hardware, installed version, use scenario, observations and recovery results before accepting an outcome into the scoring evaluation.
+
 ### Scoring evaluation
 
 Use the evaluation tool to archive predictions before the test period, then compare them with independently reviewed outcomes for those same drivers and contributors. Keep the prediction and outcome files in the private work directory. Use the stability dimension from the actual assessment, and treat an unavailable score as an abstention. The evaluator excludes unverified, duplicate, mismatched, and pre-prediction outcomes, and reports coverage, descriptive Brier score and observed working rates by score band.

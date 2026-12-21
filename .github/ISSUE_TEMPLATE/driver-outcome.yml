@@ -1,0 +1,71 @@
+name: Driver outcome or recovery test
+description: Share an observed driver result for review, including successful outcomes.
+title: "[Driver outcome] "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: Please provide only hardware and driver details. Remove device instance IDs, serial numbers, usernames, private paths, and personal logs. Submissions are reviewed before they influence stability scores.
+  - type: input
+    id: beta
+    attributes:
+      label: DriverAtlas beta version
+      placeholder: 0.1.0-beta.1
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows edition and build
+      placeholder: Windows 11 24H2, build 26100
+    validations:
+      required: true
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Hardware model and hardware IDs
+      description: Include the vendor and device IDs, subsystem and revision when available.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Installed driver version
+      placeholder: Four-part Windows version or NVIDIA release version
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Official driver package source
+      description: Link to the vendor or Microsoft Catalog download or release page, if known.
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Observed outcome
+      options:
+        - Working normally
+        - Experienced a problem
+        - Rolled back or recovered
+        - Installation failed
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Test scenario and duration
+      description: Include workload, relevant settings, duration, symptom or normal behavior, restart status, and exact steps to reproduce.
+    validations:
+      required: true
+  - type: textarea
+    id: recovery
+    attributes:
+      label: Previous version and recovery result
+      description: For installation or recovery tests, include previous and proposed driver versions, backup verification, rollback or recovery method, and observed device health afterward.
+  - type: checkboxes
+    id: sharing
+    attributes:
+      label: Confirmation
+      options:
+        - label: I personally observed this outcome and removed private identifiers from the report.
+          required: true
