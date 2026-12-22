@@ -1,0 +1,18 @@
+[
+  {
+    "candidate_id": "3c6fc050877709b2f2807c3a",
+    "status": "deferred",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/443",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "reason": "Original issue and discussion identify Radeon Vega 64, Windows 10 April update, VS 2017 and D3D12 raytracing fallback samples. The initial access violation was in AMD's user-mode driver during pipeline creation; disabling treelet reorder via the suggested source macro stopped some exceptions but did not restore rendering, and the procedural sample still failed. Maintainer reproduced the missing shader color updates and was working with AMD; previous sample sources and overlay binaries were suggested. The reporter tried the latest public driver and one earlier driver without specifying either version. Exact installed driver versions and PCI hardware IDs remain unknown. Defer version-specific evidence; the source confirms the model and a partial workaround, not a verified version-specific driver fix."
+  },
+  {
+    "candidate_id": "72bbe6ccff949c0defdb41c2",
+    "status": "rejected",
+    "source_url": "https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/issues/34",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Original post confirms Surface Laptop, Intel HD Graphics 620, Windows 10 Pro x64, versions 24.20.100.6136 and 24.20.100.6229. VMA memory mapping succeeded while validation issued a layout warning, not a rendering or stability failure. Maintainer explained that shared memory allocation on unified-memory hardware caused VMA to map a block also containing a depth-stencil image; the actual buffer access was safe. Reporter confirmed dedicated depth-buffer memory removed the warning. Gemini's potential driver interpretation is unsupported by the follow-up and the observed outcome. Reject as a library/validation configuration warning rather than a version-specific driver defect."
+  }
+]
