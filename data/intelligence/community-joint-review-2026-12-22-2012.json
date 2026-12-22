@@ -1,0 +1,50 @@
+[
+  {
+    "candidate_id": "f22bd7023555efab6f82931f",
+    "status": "rejected",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/469",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "The original report specifies RTX 2080, 411.70, Windows Insider build 18247.1001, SDK 17134 and DXR binary v1.3. The demos build and run on the fallback layer; native feature enablement returns E_NOINTERFACE. Microsoft maintainer identifies the skip-ahead OS build as incompatible with the older preview runtime and suggests returning to RS4 with overlay or the updated final runtime. No successful workaround confirmation or version-specific driver malfunction. Gemini misclassified this as GamingCrash."
+  },
+  {
+    "candidate_id": "25e6b7e79d68c51e894bc594",
+    "status": "deferred",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/515",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "reason": "Original thread confirms a GT 620M, Windows 10 1803 build 17134.407, VS 2017 and an exception at swap-chain Present in the HelloTriangle sample. The reporter says latest GPU driver without an exact installed version. Another commenter speculates about 391.35 and a separate GT 720M, and cites raytracing requirements; maintainer clarifies HelloTriangle is non-raytracing. No verified driver version, driver attribution or successful workaround for the reporter. Defer."
+  },
+  {
+    "candidate_id": "76e2b549332fecb6b3a817e5",
+    "status": "rejected",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/526",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "reason": "Source confirms GTX 1080, 418.81, Windows 10 1809, SDK 17763 and DXR binaries 1.5. The sample shader errors persisted after driver and SDK updates. Maintainer points to required Visual Studio 15.8.4 or newer and the reporter acknowledges the setup requirement. No verified driver-specific defect or effective driver workaround. Gemini's GamingCrash label and workaround field are unsupported; reject the development environment issue."
+  },
+  {
+    "candidate_id": "ced2417e3b8b90390d50ad8c",
+    "status": "rejected",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/555",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "reason": "Source describes RTX 2060 and a comparison with RTX 2080 Ti, Windows 10 versions 1803 and 1903, unspecified latest drivers, and fallback shader compilation/interface errors. Updating Windows restored NVIDIA native DXR samples; the maintainers fixed fallback compilation by removing the deprecated layer in develop, and reporter confirmed successful compilation. A separate debug analytic-sphere issue was attributed to loop compilation. No exact installed driver version or demonstrated driver defect."
+  },
+  {
+    "candidate_id": "ab4c55cdc41ea26f70835819",
+    "status": "rejected",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/564",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "reason": "Original report supplies GTX 1080 (10DE:1B80), driver 425.25 and later 431.60, VS 2019 and SDK 17763. Native DXR command-list interface acquisition failed with E_NOINTERFACE, unchanged after driver update. Microsoft maintainer prescribed develop source with SDK 18362 and reporter confirmed develop worked. Exact OS build not independently supplied. The observed resolution points to sample/runtime compatibility, with no version-specific driver defect."
+  },
+  {
+    "candidate_id": "75f278aa797bbe4d4263931f",
+    "status": "deferred",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/674",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "reason": "Original source confirms NVIDIA Studio 456.71 on Windows 10 build 19042.630. D3D12 debug layer reports invalid resource transitions and can terminate samples, while release mode works. The GPU model and IDs are absent. A commenter asks about MSI Afterburner and suggests overlay interference, but the reporter does not confirm use or a successful workaround. No established driver attribution. Defer until the hardware and cause are confirmed."
+  }
+]
