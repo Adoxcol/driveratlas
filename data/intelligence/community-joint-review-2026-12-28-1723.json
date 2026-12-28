@@ -1,0 +1,63 @@
+[
+  {
+    "candidate_id": "b86ca882e8d579cf0e8f6d6e",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1293",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "approved",
+    "reason": "The original lists Arc A770 16GB, 32.0.101.8331 and Windows 11 25H2. The LWJGL 2.9 program reports a missing direction uniform after updating. A maintainer tested newer drivers successfully but requested the original shader. No confirmed workaround or isolated cause.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8331",
+      "hardware_model": "Intel Arc A770 16GB",
+      "configuration": "Windows 11 25H2, Core i5-11400F, LWJGL 2.9, OpenGL GLSL 1.20",
+      "os_family": "Windows11",
+      "published_on": "2025-12-13",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1293",
+      "category": "Other",
+      "severity": "Low",
+      "resolved": false,
+      "summary": "A developer reports that glGetUniformLocation returned -1 for the direction uniform in an OpenGL blur shader after updating to 8331."
+    }
+  },
+  {
+    "candidate_id": "5b15d9118ef2995c589c3a6e",
+    "source_url": "https://github.com/microsoft/PowerToys/issues/44233",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "rejected",
+    "reason": "Windows 11 Pro build 26200.7623 with Fast Startup, PowerToys, Intel DSA and 360 Extreme Browser. The reporter describes a browser launch loop that stops when PowerToys components are disabled. The DSA version is an application version and no driver or GPU is implicated."
+  },
+  {
+    "candidate_id": "3969813e7323f049587a033b",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/5630534/last-windows-11-update-appears-to-have-disabled-th",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "The November 20 question describes RTX 2060 Super DisplayPort failures after a Windows 11 update, with HDMI still working. A clean install and rollback did not help. Neither the exact NVIDIA driver nor a successful remedy is reported."
+  },
+  {
+    "candidate_id": "b7b3a910b976f6ecd955c62a",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1287",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "approved",
+    "reason": "The original explicitly identifies ASRock B580 Challenger, 32.0.101.8331 and Windows 10 22H2. The reporter confirmed that reverting to 8250 restored earlier behavior. Later testing on 8509 improved gaming noise but did not restore automatic idle fan stop. Firmware and fan controls both changed, leaving causation uncertain.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8331",
+      "hardware_model": "ASRock Arc B580 Challenger",
+      "configuration": "Windows 10 22H2, Ryzen 5 4600G, automatic fan control",
+      "os_family": "Windows10",
+      "published_on": "2025-12-04",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1287",
+      "category": "Other",
+      "severity": "Low",
+      "resolved": false,
+      "summary": "A user reports that fans run at low temperatures after updating to 8331. The update also changed card firmware.",
+      "workaround": "The reporter says reverting to driver 8250 restored the earlier fan behavior."
+    }
+  }
+]
