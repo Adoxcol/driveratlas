@@ -1,0 +1,861 @@
+[
+  {
+    "candidate_id": "ce9379c6c1144f9b6525071d",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/11921",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "OBS 31.0.1 crashes while recording 4K display capture on Windows 11 even after rollback to 566.36. Smaller images helped, but the GPU model is absent."
+  },
+  {
+    "candidate_id": "401a3cedf0aa35699f1eb9bd",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/10594",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "approved",
+    "reason": "Use the August 30 follow-up with an explicit Windows driver version, not the initial AV1 report with only a package label. The commenter describes H.264 and confirms recovery after restarting OBS, without proving a permanent fix.",
+    "report": {
+      "provider": "Amd",
+      "driver_version": "32.0.31041.1004",
+      "hardware_model": "Radeon RX 7900 GRE",
+      "os_family": "Windows11",
+      "configuration": "OBS 32.2.2, H.264 AMF replay buffer, HAGS, two 240 Hz displays",
+      "summary": "A commenter reports an AMD watchdog event and encoder timeout with OBS replay buffer enabled. Recording worked again after restarting OBS.",
+      "category": "Other",
+      "severity": "Medium",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/obsproject/obs-studio/issues/10594",
+      "published_on": "2026-08-30",
+      "resolved": false,
+      "workaround": "Restarting OBS restored recording on that occasion.",
+      "os_build": "26200"
+    }
+  },
+  {
+    "candidate_id": "3c6385a055dad6af3617b841",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/12338",
+    "gemini_recommendation": "reject",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "Windows 11 24H2 OBS update fails because RadeonSoftware.exe is open. Installer file handling is the issue, with no driver-specific malfunction."
+  },
+  {
+    "candidate_id": "c6ba34dce1603d6329d553d2",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/11967",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "RTX 3090 on Windows 11 freezes the fullscreen emulator capture in OBS 31.0.2. Only latest drivers are cited, with no installed version."
+  },
+  {
+    "candidate_id": "bbbb63576e908cb2210cf53d",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/10071",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Radeon 780M OBS preview freezes on Windows 11. Adrenalin labels 23.12.1 and 24.4.1 lack installed versions, and a later OBS update appeared to help."
+  },
+  {
+    "candidate_id": "57a1977c23987840ee98107c",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/12514",
+    "gemini_recommendation": "reject",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "RTX 3060 Ti OBS launch hangs with browser docks. The discussion points to Qt focus handling, without an exact driver version."
+  },
+  {
+    "candidate_id": "93354e581ddd52603ada0cfe",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/823",
+    "gemini_recommendation": "reject",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "Meshlet topology mismatch is identified as a debug-layer warning by the maintainer. The AMD package label does not establish a driver failure."
+  },
+  {
+    "candidate_id": "fffc339b020fbb92e27d3b39",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/865",
+    "gemini_recommendation": "reject",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Windows 11 dual GPU fullscreen sample selects a different display output. RTX 2080 Super and UHD 630 are named but no driver version or confirmed fix appears."
+  },
+  {
+    "candidate_id": "525b7baf9728c256a7433a58",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/898",
+    "gemini_recommendation": "recommend_review",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "RTX 4080 driver 565.90 on Windows 11 23H2 reports a DXGI debug error switching 16-bit HDR buffers. The reporter confirms correct output. Gemini's observation is accurate but no driver malfunction is established."
+  },
+  {
+    "candidate_id": "19c5842e6008a33d9c1b0eec",
+    "source_url": "https://github.com/microsoft/DirectX-Graphics-Samples/issues/708",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "RTX 2080 Ti 465.89 on Windows 10 build 19042.867 fails SetStablePowerState. Maintainer identifies a Windows issue and suggests experimental features at startup, rather than a GPU driver defect."
+  },
+  {
+    "candidate_id": "b2f6a11219cf5d42d464cd54",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1244",
+    "gemini_recommendation": "recommend_review",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "approved",
+    "reason": "The original identifies UHD 770 and distinguishes the two affected versions from older working versions. Correct Gemini's generic model and gaming classification. The capture replay was tested on 7076, with no confirmed fix.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.7076",
+      "hardware_model": "Intel UHD Graphics 770",
+      "os_family": "Windows10",
+      "configuration": "Windows 10 22H2, Core i5-13600K, Direct3D 12, RenderDoc and gfxreconstruct",
+      "summary": "A user reports a GPU timeout during opaque rendering and capture replay on UHD 770. PIX replay did not trigger the timeout.",
+      "category": "Other",
+      "severity": "Medium",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1244",
+      "published_on": "2025-10-03",
+      "resolved": false
+    }
+  },
+  {
+    "candidate_id": "ab6d867ef161a2e1368bdf19",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1259",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "approved",
+    "reason": "The original provides the graphics card, installed version and native-resolution workload. This is a performance observation without a confirmed regression baseline or workaround.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8247",
+      "hardware_model": "Intel Arc B580",
+      "os_family": "Windows10",
+      "configuration": "Windows 10 22H2, Ryzen 4600G, Silent Hill 2 Remake, DX12, 1080p High, fullscreen",
+      "summary": "A player reports uneven frame times and sub-60 FPS in Silent Hill 2 Remake, especially in foggy areas.",
+      "category": "Stuttering",
+      "severity": "Low",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1259",
+      "published_on": "2025-10-31",
+      "resolved": false
+    }
+  },
+  {
+    "candidate_id": "cea3b8713387c57c84cfa87e",
+    "source_url": "https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/issues/470",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "Vulkan allocation performance discussion proposes deferred memory release. No specific installed version or attributable driver fault is documented."
+  },
+  {
+    "candidate_id": "9a6734b2626ef03559e71b49",
+    "source_url": "https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/issues/338",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "AMD 7950X aliasing validation error prompted an allocator test change. No verified installed Windows driver or separate driver failure."
+  },
+  {
+    "candidate_id": "ca18b507979e0b849db98ad4",
+    "source_url": "https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/issues/421",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "Windows 11 Vulkan sample renders correctly. The discussion isolates a semaphore-per-swapchain-image issue in the sample, not a driver failure."
+  },
+  {
+    "candidate_id": "b77df2268aabfc73d43bd08c",
+    "source_url": "https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/issues/394",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "RTX 3070 driver 546.33 alignment warning was closed as a false positive. No confirmed invalid driver data or operational fault."
+  },
+  {
+    "candidate_id": "14a84fab513929540e7dfa75",
+    "source_url": "https://github.com/microsoft/WSL/issues/12756",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "approved",
+    "reason": "The original reports a controlled comparison and exact version. Later reports on different hardware are not independent confirmations of this exact combination. Windows-side polling was the reported control.",
+    "report": {
+      "provider": "Nvidia",
+      "driver_version": "566.03",
+      "hardware_model": "GeForce RTX 3090",
+      "os_family": "Windows11",
+      "configuration": "WSL 2.4.13.0, Ubuntu 22.04, custom 6.11.0 kernel, repeated nvidia-smi queries",
+      "summary": "A user observed NVRM nonpaged pool usage remaining at 36 MB after repeated WSL queries. Windows-side queries returned to the 23 MB baseline.",
+      "category": "Other",
+      "severity": "Low",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/microsoft/WSL/issues/12756",
+      "published_on": "2025-03-29",
+      "resolved": false,
+      "workaround": "Use Windows-side nvidia-smi instead of polling inside WSL. The reporter observed memory returning to baseline on Windows.",
+      "os_build": "22631"
+    }
+  },
+  {
+    "candidate_id": "d6e99e53fa14d920870943ff",
+    "source_url": "https://github.com/microsoft/WSL/issues/12497",
+    "gemini_recommendation": "reject",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "approved",
+    "reason": "Original identifies the GPU swap, exact version and Windows build. The thread reports recovery after a Windows repair reinstall, not a confirmed driver fix. Avoid presenting OS reinstallation as a driver workaround.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.6257",
+      "hardware_model": "Intel Arc B580",
+      "os_family": "Windows11",
+      "configuration": "WSL 2.3.26.0, Ubuntu, after replacing a GTX 970 with an Arc B580",
+      "summary": "A user reports WSL startup failing at ConfigureGpu with ERROR_FILE_NOT_FOUND after a GPU swap. The cause remains uncertain.",
+      "category": "Other",
+      "severity": "Low",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/microsoft/WSL/issues/12497",
+      "published_on": "2025-01-24",
+      "resolved": false,
+      "os_build": "26100"
+    }
+  },
+  {
+    "candidate_id": "d2c79925dfde4b966e572d46",
+    "source_url": "https://github.com/microsoft/PowerToys/issues/31226",
+    "gemini_recommendation": "reject",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "PowerToys Run COM exception spans unrelated configurations. The resolution directs users to PowerToys 0.96 or later. No single driver-specific failure is supported."
+  },
+  {
+    "candidate_id": "215ff6dd272e0791c97f451e",
+    "source_url": "https://github.com/microsoft/PowerToys/issues/35614",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "RTX 3060 Studio driver described as current. TextExtractor duplicates the desktop without an exact installed version or verified remedy."
+  },
+  {
+    "candidate_id": "3a523d73e492adb0c23fdf85",
+    "source_url": "https://github.com/microsoft/PowerToys/issues/39964",
+    "gemini_recommendation": "reject",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "FancyZones window sizing and scrollbar settings are the reported problem. The unspecified NVIDIA driver is incidental."
+  },
+  {
+    "candidate_id": "0d380dbb9df3e3202391d4aa",
+    "source_url": "https://github.com/microsoft/PowerToys/issues/39640",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "PowerToys Run exception at boot without the external GPU. No installed driver version or demonstrated GPU malfunction."
+  },
+  {
+    "candidate_id": "70fe2fe4af099bfddf07ad9e",
+    "source_url": "https://github.com/microsoft/PowerToys/issues/37898",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "FancyZones delays after Alt+Tab disappear when disabled. No exact NVIDIA model and installed version for the reported symptom."
+  },
+  {
+    "candidate_id": "e6525ea67cfc48a9c8b8fa93",
+    "source_url": "https://github.com/microsoft/PowerToys/issues/36490",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "PowerToys Run causes fullscreen minimization, which stops when the utility is disabled. No specific graphics driver is implicated."
+  },
+  {
+    "candidate_id": "7bbd3fa1bf4e3e56e7d37736",
+    "source_url": "https://github.com/microsoft/PowerToys/issues/35338",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "PowerToys fails to recover after reported AMD display resets. No exact GPU and installed version or reproducible driver trigger."
+  },
+  {
+    "candidate_id": "0f2874bc5458566cab137ceb",
+    "source_url": "https://github.com/microsoft/PowerToys/issues/39813",
+    "gemini_recommendation": "recommend_review",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "approved",
+    "reason": "The reporter only suspects a reset. Retain the observed black screens and successful retry without asserting driver causation. Later reports mention a newer PowerToys version.",
+    "report": {
+      "provider": "Nvidia",
+      "driver_version": "576.62",
+      "hardware_model": "GeForce RTX 3080",
+      "os_family": "Windows10",
+      "configuration": "Windows 10 22H2, PowerToys Run 0.91.1, Alt+Space",
+      "summary": "A user reports temporary black screens opening PowerToys Run. A second attempt worked after the displays recovered.",
+      "category": "BlackScreen",
+      "severity": "Medium",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/microsoft/PowerToys/issues/39813",
+      "published_on": "2025-05-30",
+      "resolved": false,
+      "workaround": "The reporter could retry Alt+Space after the screens recovered."
+    }
+  },
+  {
+    "candidate_id": "c65c1b6dfad4156660a0237a",
+    "source_url": "https://github.com/doitsujin/dxvk/issues/5016",
+    "gemini_recommendation": "recommend_review",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "RTX 2070 Super on 561.09 shows Splinter Cell lighting differences in DXVK 2.6.2. The discussion identifies projection handling in the translation layer. The apitrace startup failure is separate from missing light effects."
+  },
+  {
+    "candidate_id": "a433d95dabe4269b6a6ee005",
+    "source_url": "https://github.com/doitsujin/dxvk/issues/3758",
+    "gemini_recommendation": "reject",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "approved",
+    "reason": "The source explicitly separates Windows 11 driver 31.0.101.5081 from Linux Mesa. The poster reports the DXVK setting helped, but the maintainer identifies game-specific rounding assumptions. Preserve as a conditional compatibility observation only.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "31.0.101.5081",
+      "hardware_model": "Intel Xe Graphics (TGL GT2)",
+      "os_family": "Windows11",
+      "configuration": "Far Cry 3 and 4, Direct3D 11 via DXVK 2.3",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/doitsujin/dxvk/issues/3758",
+      "published_on": "2023-12-21",
+      "category": "Other",
+      "severity": "Low",
+      "resolved": false,
+      "summary": "A user reports dark squares around objects in Far Cry 3 and 4 with DXVK. The maintainer attributes this to game assumptions about rounding across GPU vendors.",
+      "workaround": "The reporter observed improvement after setting dxgi.hideIntelGpu = True in DXVK."
+    }
+  },
+  {
+    "candidate_id": "e9a18ce29332a391296fdb08",
+    "source_url": "https://github.com/doitsujin/dxvk/issues/4172",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "RX 6750 XT startup crash with DXVK on Windows 11. The thread reports a merged workaround but only an AMD package label, 24.7.1."
+  },
+  {
+    "candidate_id": "a0b0dbc598ae414041935bd7",
+    "source_url": "https://github.com/doitsujin/dxvk/issues/4565",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "RX 7900 XTX Sunset Overdrive artifacts span Linux and Windows. Mesa 24.2.8 does not identify the installed Windows driver."
+  },
+  {
+    "candidate_id": "1dd19ac4805d937b4d47f34c",
+    "source_url": "https://github.com/doitsujin/dxvk/issues/4816",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "RTX 4070 Ti Super 572.60 on Windows 11 24H2 shows a resolution limit only in DXVK. The thread points to monitor selection or game settings without establishing driver involvement."
+  },
+  {
+    "candidate_id": "829ac743e454a8e14ae40f37",
+    "source_url": "https://github.com/doitsujin/dxvk/issues/4616",
+    "gemini_recommendation": "reject",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "TERA launch crashes on RX 570 and Vega 11 with DXVK 2.5.x but works with 2.4. Adrenalin 24.9.1 is a package label without exact installed versions."
+  },
+  {
+    "candidate_id": "64dc1455dea1bf0bc49d46ce",
+    "source_url": "https://github.com/doitsujin/dxvk/issues/3484",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "Crysis Warhead resolution failure is reported with Linux RADV and Wine, outside Windows driver coverage."
+  },
+  {
+    "candidate_id": "51e5461323819299cf60a6de",
+    "source_url": "https://github.com/doitsujin/dxvk/issues/4928",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Arc B580 Overwatch FSR 2.0 performance drops with DXVK. The driver suffix 6793 alone is insufficient to identify a Windows version."
+  },
+  {
+    "candidate_id": "e1959dade558627a5563d7dc",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/1615246/dashing-type-text-and-graphics-on-windows-11",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Windows 11 text distortion lacks an identified GPU and installed driver."
+  },
+  {
+    "candidate_id": "f4d75233106c0ebc31ca79df",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4364677/windows-11-system-compatibility-problem-for-amd-ra",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Cold-boot BSOD after Windows 11 updates lists AMD 30.0.13002.7003 and a GTX 1650. The Radeon model and responsible component are undetermined."
+  },
+  {
+    "candidate_id": "5a3759b4563cb6f0f5b43665",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4324787/graphics-driver-crashing-in-windows-11-in-every-ga",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "GTX 1650 game crashes on Windows 11 have no exact installed version or confirmed workaround."
+  },
+  {
+    "candidate_id": "ab96361f11f6da879c5252ba",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4266346/windows-11-crashed-with-minidump",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Dell XPS 8940 crashes followed Windows, RAM and storage changes. No specific GPU and driver pairing."
+  },
+  {
+    "candidate_id": "b8efd525e881aca11241ba3e",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/5591053/windows-11-25h2-build-26200-6899-keeps-restarting",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Windows 11 25H2 sleep restarts with Radeon 780M lack an installed graphics driver version."
+  },
+  {
+    "candidate_id": "24c22155a53f2a7c63c18aaf",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3862663/subject-frequent-bsod-with-video-dxgkrnl-fatal-err",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Windows 11 VIDEO_DXGKRNL_FATAL_ERROR persists with latest NVIDIA drivers. No exact version or specific model established."
+  },
+  {
+    "candidate_id": "7051a71a2bc581f175e52b34",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3930804/latest-windows-11-24-h2-release-and-graphics-issue",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Windows 11 24H2 hybrid graphics support question lacks a reproducible driver outcome."
+  },
+  {
+    "candidate_id": "14fb8788b071c677dcaa5445",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4011022/my-windows-11-crashed-after-an-update",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Lenovo LOQ boot failure after a Vantage AMD update improved with system restore. The offered package number does not prove the installed driver or exact GPU."
+  },
+  {
+    "candidate_id": "41721f40e4e885ccd6a55e2a",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3843427/prevent-new-windows-installation-to-activate-discr",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "Broken discrete graphics on an HP workstation prompted a Windows installation question. No driver-specific outcome."
+  },
+  {
+    "candidate_id": "28a918a10377aa83108852db",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3854503/cant-upgrade-to-windows-11-24h2-graphics-card-driv",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "GTX 580 loses output after the Windows 11 24H2 upgrade. The 2018 driver is unnamed."
+  },
+  {
+    "candidate_id": "cc46f82e381b391f24315cf4",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4275380/why-does-my-laptop-keep-crashing-when-i-try-to-upd",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "RTX 3070 laptop update BSOD mentions nvlddmkm.sys but no exact installed version."
+  },
+  {
+    "candidate_id": "0b9ee93e1e6c26638c6e2592",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4101132/screen-crashes-when-running-games",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Vega 7 benchmark artifacts and black screens reportedly improved with unofficial drivers. The original version is absent."
+  },
+  {
+    "candidate_id": "af7a0003e8511d46cb540f9f",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4243728/win-10-detects-wrong-graphics-driver-id-instead-of",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "FirePro and Radeon model mismatch after Windows 10 installation. Only enterprise package labels and disputed hardware identity are supplied."
+  },
+  {
+    "candidate_id": "fb5ab3dd4b887733c363ea60",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3845187/intel-graphics-driver-installer-throwing-exception",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Intel installer exception on Windows 11 lacks a verified installed version and affected device."
+  },
+  {
+    "candidate_id": "e9cf456f18d3c09ba4ba90d4",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4069422/cant-install-my-previous-graphics-card-in-windows",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "HP ZBook 17 G2 graphics installation issue lacks an exact installed version."
+  },
+  {
+    "candidate_id": "217dd56eeab2c975881776ac",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4069925/windows-11-(23h2)-missing-context-menu-on-desktop",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Radeon Xpress 1250 context menu failure follows a Vista driver installation on Windows 11. No exact version is given."
+  },
+  {
+    "candidate_id": "9161a804b022b77ca0cf198c",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3854299/can-i-update-intel-hd-graphics-for-windows-11",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "Intel HD Graphics upgrade question contains no tested driver outcome."
+  },
+  {
+    "candidate_id": "2c1fef423f7277f5c53bdbdf",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3955312/cant-figure-out-why-windows-11-keeps-crashing-i-th",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "GTX 1070 crashes after upgrading Windows 11. The latest driver is unspecified."
+  },
+  {
+    "candidate_id": "0f282271e1e671f68fbbb3a1",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4093201/how-to-update-bios-and-driver-in-windows-11",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "General BIOS, driver and malware questions lack a driver outcome."
+  },
+  {
+    "candidate_id": "ff3c332a82614ab17c6cb90e",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3196397/zoo-tycoon-ultimate-edition-crashing-with-black-sc",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "GTX 750 Ti Zoo Tycoon black screen lacks an installed driver version."
+  },
+  {
+    "candidate_id": "751fa03f7e1d99b63b76fed9",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4122921/system-crash-after-upgrading-to-windows-11-on-lapt",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Laptop crashes after Windows 11 upgrade have no confirmed GPU version or cause."
+  },
+  {
+    "candidate_id": "079b0d90fdc3463063a8d897",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4303247/windows-11-is-not-using-my-nvidia-graphics",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "ASUS TUF RTX 3070 graphics selection issue. The ASUS driver number is suggested by a respondent, not confirmed as installed."
+  },
+  {
+    "candidate_id": "a2ef94954559b1f09f7165b6",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/2354266/task-bar-on-windows-11-not-showing-after-nvidia-dr",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Windows 11 taskbar disappeared after 472.12 and returned when the driver was removed. The exact GPU model is absent."
+  },
+  {
+    "candidate_id": "552ca8eca7382cbdd0747ff5",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/603064/windows-11-amd-graphics-driver-support",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "Azure AMD graphics availability question lacks a tested driver failure."
+  },
+  {
+    "candidate_id": "1c9acc73bcae862441bc4022",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4333368/i-cant-update-my-graphics-card",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "approved",
+    "reason": "The original describes an installed four-part version and model. The migrated page dates the report to September 2022. No verified fix or supported Windows 11 package is claimed.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "9.17.10.4459",
+      "hardware_model": "Intel HD Graphics 3000",
+      "os_family": "Windows11",
+      "configuration": "Windows 11, Core i3-2365M, legacy integrated graphics",
+      "summary": "A user reports intermittent black screens requiring a forced shutdown and an unsuccessful driver update on a Windows 11 system.",
+      "category": "BlackScreen",
+      "severity": "Medium",
+      "source_kind": "ForumReport",
+      "source_url": "https://learn.microsoft.com/en-us/answers/questions/4333368/i-cant-update-my-graphics-card",
+      "published_on": "2022-09-12",
+      "resolved": false
+    }
+  },
+  {
+    "candidate_id": "9170cf2c5a323a1f73081f79",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4132648/windows-11-and-amd-drivers-not-installing-properly",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "AMD installation crashes on a new build lack an exact installed driver and isolated cause."
+  },
+  {
+    "candidate_id": "068f4cf81ce1c342aeeb66f6",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4287678/windows-11-stop-booting-because-of-intel-graphics",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Intel UHD 630 boot black screen on Windows 11 lacks a version."
+  },
+  {
+    "candidate_id": "731c0d0454dc9599a7fdfaf7",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4297522/cant-update-nvidia-game-ready-driver-on-a-newly-pu",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "MSI GTX 1650 Game Ready update problem lacks the installed version."
+  },
+  {
+    "candidate_id": "b1153b5de0e7b75b965220c0",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4119539/windows-11-external-monitor-3d-mode",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "ROG Ally external display flicker and error 43 after enabling 3D mode lack an installed version."
+  },
+  {
+    "candidate_id": "f24e4bc32a5ce7f449b5a25b",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3175462/directx-11",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "GTX 1070 Farming Simulator 19 black screen improved with a renderer change. Versions in replies do not establish the original installed driver."
+  },
+  {
+    "candidate_id": "ca41f28dee395f9957482112",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/799774/windows-11-crashing-during-sleep-after-clean-re-in",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Sleep crashes following a Windows 11 reinstall lack a specific GPU driver version."
+  },
+  {
+    "candidate_id": "3dd281c6092c297b0d476c26",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/2355168/amd-driver-crash-while-playing-csgo",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "CSGO timeout on Windows Insider lacks a verified Radeon model and version."
+  },
+  {
+    "candidate_id": "c69aa43cf0b09c91c55e1206",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4173719/reverting-to-an-older-graphics-driver",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "Windows Update driver replacement question lacks both versions and a reported defect."
+  },
+  {
+    "candidate_id": "643b6f27ce13bfa0c16b3aee",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/2407378/issue-with-chromium-browsers-crashing-after-window",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "RTX 4060 with 576.80 experienced Chromium crashes following a Windows update. Windows reinstallation reportedly fixed them and switching drivers did not. No driver-specific defect is established."
+  },
+  {
+    "candidate_id": "89bd6ea369291c34dce5156e",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3950605/windows-11-explorer-exe-is-crashing",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "Explorer crashes reference Windows component versions, not an identified GPU driver."
+  },
+  {
+    "candidate_id": "65f9b074b0280bd64259541d",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4319226/amd-radeon-software-and-drivers-dont-match-windows",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Radeon software and Windows Update mismatch lacks exact hardware and installed versions."
+  },
+  {
+    "candidate_id": "c5b50189365ff046dd8fe69b",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3909075/directx-graphics-and-watchdog-driver-causing-crash",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "RTX 4060 Ti system restarts on a new build lack a driver version or isolated cause."
+  },
+  {
+    "candidate_id": "0be573f5225e8437d539ef8e",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3914015/why-does-counter-strike-2-cause-so-many-problems-w",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Counter-Strike 2 instability lacks a verified GPU driver and model."
+  },
+  {
+    "candidate_id": "f2297213ac23a292ff9c6d7c",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4320029/how-to-get-amd-legacy-display-drivers-working-on-w",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "AMD 530 legacy driver availability on Windows 11 lacks an exact installed version."
+  },
+  {
+    "candidate_id": "6975ca1a117f4144695e4fab",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4116198/why-does-my-windows-11-keep-randomly-losing-my-int",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Intel Iris Xe disappears after restart, with no exact driver version."
+  },
+  {
+    "candidate_id": "e6ca59659219f447cd35c1b0",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3919761/driver-crash-and-unistall-themself",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "RTX 4050 game crashes and blue screens lack an installed graphics version."
+  },
+  {
+    "candidate_id": "6bc58194446338284681a6f7",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3890313/apps-are-crashing",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Application crashes identify d3d9.dll and package versions, not a specific installed graphics driver."
+  },
+  {
+    "candidate_id": "8225c24e4f3b4621554c1f62",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4253913/high-memory-usage-by-desktop-window-manager-on-win",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Desktop Window Manager memory use on UHD 630 and RTX 2060 lacks an identified installed driver."
+  },
+  {
+    "candidate_id": "44fc1e1bf9fc3688af8cd706",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4080865/computer-rebooting-(event-id-41)-after-lanching-ga",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Radeon RX 6800 Second Life reboot lacks a driver version and evidence linking the restart to the GPU."
+  },
+  {
+    "candidate_id": "4f84803f7392ed9502a09ceb",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4352371/graphics-driver-problem-windows-11-(-and-windows-1",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "Intel G33/G31 driver availability question lacks a verified version or observed driver defect."
+  },
+  {
+    "candidate_id": "497acff4396bb3ab1acfcef6",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4068715/rtx-3060-graphics-card-not-compatible-with-my-vers",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "RTX 3060 detection issue lacks an installed driver and confirmed cause."
+  },
+  {
+    "candidate_id": "14634f9d523089e4077fe8f5",
+    "source_url": "https://github.com/microsoft/PowerToys/issues/17362",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "rejected",
+    "reason": "PowerToys mouse scrolling behavior concerns the settings interface, not a display driver."
+  },
+  {
+    "candidate_id": "0854ff50f55d7fe9e3e3c6bb",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3840078/windows-11-update-gives-problems-stopcode-failure",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "RTX 2070 missing after Windows 11 upgrade and monitor failure lack exact installed driver evidence."
+  },
+  {
+    "candidate_id": "b6731f6f654bacb61135d3ed",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3856611/random-bsods-from-time-to-time-suspect-graphics-ca",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "ThinkPad random BSODs lack an exact GPU model and version."
+  },
+  {
+    "candidate_id": "80cc9bc9b0aaeafc40d4caa2",
+    "source_url": "https://github.com/godotengine/godot/issues/86833",
+    "gemini_recommendation": "recommend_review",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "approved",
+    "reason": "The original confirms the model, version, Windows build, renderer and symptom. Later comments for different GPUs give conflicting results for D3D12, so no workaround is recorded.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "31.0.101.2115",
+      "hardware_model": "Intel UHD Graphics 620",
+      "os_family": "Windows10",
+      "configuration": "Godot 4.2.1 .NET, Vulkan Forward+, SDFGI, Core i5-8265U",
+      "summary": "A user reports excessive lighting intensity when enabling SDFGI in Godot Garden and a fresh Godot project.",
+      "category": "Other",
+      "severity": "Low",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/godotengine/godot/issues/86833",
+      "published_on": "2024-01-05",
+      "resolved": false,
+      "os_build": "19044"
+    }
+  },
+  {
+    "candidate_id": "a5cf38c738d6858e99b63c1d",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1239",
+    "gemini_recommendation": "recommend_review",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "approved",
+    "reason": "The original and follow-up describe the actual conditions. No measured severity, comparative benchmark or confirmed driver cause. The case is under investigation.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8132",
+      "hardware_model": "Intel Arc A580",
+      "os_family": "Windows11",
+      "configuration": "Windows 11 24H2, Ryzen 5 8400F, Voyagers of Nera, DX11, 1080p Medium, borderless",
+      "summary": "The player reports frame-rate drops and unusual water rendering when looking at the sea, with drops also near rocks and trees.",
+      "category": "Other",
+      "severity": "Low",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1239",
+      "published_on": "2025-09-27",
+      "resolved": false
+    }
+  },
+  {
+    "candidate_id": "e9dde1d6d29ced121faddc8a",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1262",
+    "gemini_recommendation": "recommend_review",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "approved",
+    "reason": "The original confirms the slot change and CPU swap both restored output. Reduce Gemini's critical severity and retain the specific platform. Later BIOS reports concern other setups, not a confirmed driver fix.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8247",
+      "hardware_model": "Intel Arc B580 LE",
+      "os_family": "Windows11",
+      "configuration": "Windows 11 24H2, Ryzen 7 5700G, Gigabyte B550 AORUS ELITE V2, primary PCIe x16 slot",
+      "summary": "A user reports loss of display signal on warm restart although Windows boots. The same card worked in the chipset-connected slot.",
+      "category": "BlackScreen",
+      "severity": "Medium",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1262",
+      "published_on": "2025-11-04",
+      "resolved": false,
+      "workaround": "The reporter restored warm-reboot output by moving the card to the board's chipset-connected PCIe x2 slot."
+    }
+  },
+  {
+    "candidate_id": "5668956fb2f03830ad3e5afe",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3849544/bsod-problem-windows-11-pro",
+    "gemini_recommendation": "insufficient_evidence",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "status": "deferred",
+    "reason": "Workstation BSODs persisted across an RTX A4000 to Quadro K4000 swap. No exact driver version or confirmed GPU cause."
+  }
+]
