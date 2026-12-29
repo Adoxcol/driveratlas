@@ -1,0 +1,180 @@
+[
+  {
+    "candidate_id": "5e871042555e140165cec469",
+    "source_url": "https://github.com/godotengine/godot/issues/119000",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "rejected",
+    "reason": "Godot 4.7 beta on Windows 11 build 26200 and RTX 4090 reports a render-thread guard on shutdown with experimental threading. The error is in engine cleanup, with no driver-specific symptom."
+  },
+  {
+    "candidate_id": "50d5b76f63fd7ead2c832b36",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1360",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "Arc B580 on Windows 11 24H2 loses HDR and drops to 120 Hz after UZDoom. The reporter restored output with restart64.exe and later reported 9175 working. The original combined 8425/8362 label does not identify the installed branch."
+  },
+  {
+    "candidate_id": "a408374109f102398da1b35a",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1426",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "approved",
+    "reason": "The B580 LE report confirms 8629, Windows 11 24H2 and an access violation in ctlTemperatureGetState entering the open world in modified FiveM. The base game worked. A later test on 9261 did not reproduce it, without confirmation of a fix. Retain only the observed crash.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8629",
+      "hardware_model": "Intel Arc B580 LE",
+      "configuration": "Windows 11 24H2, Ryzen 7 5700X3D, FiveM with ReShade and QuantV, DirectX 11",
+      "summary": "A user reports a FiveM crash entering the open world with an access violation in igd10umt64xe.dll during temperature polling.",
+      "category": "GamingCrash",
+      "severity": "Medium",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1426",
+      "published_on": "2026-04-10",
+      "os_family": "Windows11",
+      "resolved": false
+    }
+  },
+  {
+    "candidate_id": "de46b420554495a6390ad7a3",
+    "source_url": "https://github.com/microsoft/WSL/issues/14033",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "deferred",
+    "reason": "The original names Intel Arc Graphics without a specific model. Windows build 26200 is Windows 11, not Windows 10. The proposed GALLIUM_DRIVER setting triggers failures and freezes rather than fixing them. The isolated BSOD was not repeatable. Defer pending exact GPU identification."
+  },
+  {
+    "candidate_id": "2afdacc2967e1ea4b66b2adc",
+    "source_url": "https://github.com/doitsujin/dxvk/issues/5482",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "rejected",
+    "reason": "Intel UHD Graphics 31.0.101.2140 with DXVK 2.6.1 and modified Metal Gear Solid 2 shows a white texture and cut-off water. The reporter confirmed a wrapper change helped and the discussion identifies a translation-layer fix. No Windows driver defect established."
+  },
+  {
+    "candidate_id": "37022cee35d54b963cab03e1",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/5694507/title-windows-11-system-thread-exception-not-handl",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "Windows 11 Iris Xe and RTX 2050 laptop reports 0x7E during UI use. Disabling Iris Xe reportedly stopped crashes. The installed driver and OS build are missing."
+  },
+  {
+    "candidate_id": "de8cc285e3b9d748e7759597",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/5613261/far-cry-6-games-crashes-on-windows-11-25h2-works-o",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "Far Cry 6 crashes at the lock screen on Windows 11 25H2. No GPU model or installed driver version given."
+  },
+  {
+    "candidate_id": "5f7a4a3d75db0face17a3f1b",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/5727397/frequent-windows-10-crashes-bugcheck-0x00000116-(v",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "Windows 10 Home GTX 1660 Super reports repeated 0x116 crashes despite updates. The exact NVIDIA version and cause remain unknown."
+  },
+  {
+    "candidate_id": "f8b78835e288effcb0137db4",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/4275735/nvidia-gtx-1650-ti-not-detecting-after-installing",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "MSI GTX 1650 Ti on Windows 11 21H2 reports a blue screen opening NVIDIA Control Panel. No installed version is established."
+  },
+  {
+    "candidate_id": "6f9369f0fc283ea63f683f43",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/5822610/app-graphics-glitching-pixelated-on-my-laptop-need",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "RTX 3050 laptop shows pixelated applications and WhatsApp calls. The OS is ambiguous and the installed version absent."
+  },
+  {
+    "candidate_id": "398356a1ec53a03e38e7df79",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/5740878/screen-flickering-issue-on-windows-11-startup",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "ThinkPad E14 briefly flickers at Windows 11 startup. No specific Intel graphics model or installed version is listed."
+  },
+  {
+    "candidate_id": "5268085d4b048df793f4dfcb",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/5630799/unable-to-control-brightness-slider-not-working-on",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "rejected",
+    "reason": "Dell OptiPlex 7470 brightness slider failure reportedly resolved with Windows update KB5079473. No installed graphics version or attributable driver problem."
+  },
+  {
+    "candidate_id": "d89f013f207294b2abbb0db4",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1429",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "approved",
+    "reason": "The original identifies the A770 16GB LE and 8629 on Windows 11 25H2. The Intel follow-up describes a comparable exception on different hardware and driver 9261. Keep the original observation separate and unverified. No confirmed workaround.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8629",
+      "hardware_model": "Intel Arc A770 16GB LE",
+      "configuration": "Windows 11 25H2, Core i9-13900K, Vulkan mesh shader sample",
+      "summary": "A developer reports an access violation in igc64.dll when calling vkCreateShadersEXT with mesh shaders. Vertex shaders worked in the sample.",
+      "category": "Other",
+      "severity": "Medium",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1429",
+      "published_on": "2026-04-15",
+      "os_family": "Windows11",
+      "resolved": false
+    }
+  },
+  {
+    "candidate_id": "0251f5853cb04a8d652c00f9",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1434",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "approved",
+    "reason": "The A770 user describes a model leaving GPU memory after inactivity, not a GPU shutdown. The reported D3 transition is speculative and polling is not an established fix. Keep the four-card Xeon configuration and intermittent reload behavior.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8626",
+      "hardware_model": "Intel Arc A770",
+      "configuration": "Windows 11 23H2, four A770 cards, dual Xeon 2699 v3, llama-server Vulkan",
+      "summary": "A user reports that an idle model leaves GPU memory and sometimes reloads slowly. The cause of the memory change is unknown.",
+      "category": "Other",
+      "severity": "Medium",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1434",
+      "published_on": "2026-04-18",
+      "os_family": "Windows11",
+      "resolved": false
+    }
+  },
+  {
+    "candidate_id": "e0c1ee46f98b53f5f2a4d9ee",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/5864121/windows-11-23h2-latest-build-problems",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "Windows 11 23H2 RX 7600 driver corruption is reported after FACEIT installation and restart. The 26.3.1 package label does not establish a Windows driver version."
+  },
+  {
+    "candidate_id": "1a7c580da9ae2d6ecdf12889",
+    "source_url": "https://github.com/godotengine/godot/issues/114148",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "rejected",
+    "reason": "Godot tile creation freezes on Windows 11 with generic Radeon graphics. A follow-up points to atlas sizing. No verified installed driver or driver-specific fault."
+  },
+  {
+    "candidate_id": "b29d84ebef08ef341a9645ec",
+    "source_url": "https://github.com/doitsujin/dxvk/issues/5555",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "rejected",
+    "reason": "Intel HD 5500 uses Mesa 25.3.6 with Wine and Proton. The DXVK 2.6 workaround concerns a Linux graphics stack outside Windows coverage."
+  }
+]
