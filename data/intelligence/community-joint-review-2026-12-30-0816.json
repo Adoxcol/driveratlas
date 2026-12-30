@@ -1,0 +1,41 @@
+[
+  {
+    "candidate_id": "7363d4faaa29f492884b76df",
+    "source_url": "https://github.com/microsoft/WSL/issues/40344",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "deferred",
+    "reason": "Windows 11 25H2 build 26200.8246 on Gigabyte X570 AORUS MASTER with Ryzen fails to boot after WSL2 installation with SVM enabled. Disabling SVM restored boot. The chipset update did not help. F39 and AGESA identify firmware, not an installed driver. The discussion leaves driver versus hypervisor attribution open, so defer."
+  },
+  {
+    "candidate_id": "76b56d98d336bb955856fe07",
+    "source_url": "https://github.com/microsoft/PowerToys/issues/47450",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "approved",
+    "reason": "The post supplies the RTX 4090 and NVIDIA 596.36 explicitly despite Gemini's validation failure. Windows 11 build 26200.8246, DisplayPort and HDR are specified. The symptom occurs at zero brightness in Power Display. No confirmed remedy or driver attribution is established. Record only the observed configuration.",
+    "report": {
+      "provider": "Nvidia",
+      "driver_version": "596.36",
+      "hardware_model": "GeForce RTX 4090",
+      "os_family": "Windows11",
+      "os_build": "26200",
+      "configuration": "Windows 11 25H2, PowerToys Power Display 0.99.0, Alienware AW3423DW via DisplayPort, HDR enabled",
+      "summary": "A user reports that setting Power Display brightness to zero makes the HDR OLED screen completely black. The cause is uncertain.",
+      "published_on": "2026-04-29",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/microsoft/PowerToys/issues/47450",
+      "category": "BlackScreen",
+      "severity": "Medium",
+      "resolved": false
+    }
+  },
+  {
+    "candidate_id": "c4b4d15be55939880397f83b",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/5877227/i-fixed-my-windows-11-boot-loops-and-crashes-from",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "The Windows 11 25H2 post describes boot loops after KB5083769 and recovery following several changes, including update removal, system repairs and Adrenalin 26.3.1. The author gives neither a specific Radeon model nor an installed driver version for the affected system. The November 2024 date and package label cannot isolate a driver or prove the fix."
+  }
+]
