@@ -1,0 +1,10 @@
+[
+  {
+    "candidate_id": "89c8c38e45401f41fc311f58",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/13491",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "rejected",
+    "reason": "The OBS report describes rising memory and CPU use, frame loss and a hang after 10–15 minutes streaming mixed scenes on Debian Trixie with RTX 2060 and NVIDIA Linux 595.58.03. Windows is mentioned only as a previously working environment. The reporter suspects a Lua timer error in a follow-up, without confirming a fix. Agree with Gemini that this is outside Windows driver coverage."
+  }
+]
