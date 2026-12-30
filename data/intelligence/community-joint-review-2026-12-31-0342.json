@@ -1,0 +1,82 @@
+[
+  {
+    "candidate_id": "81bca6bd575e57b16e217d44",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/13506",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "rejected",
+    "reason": "OBS 32.1.2 on Windows 11 fails to reconnect an SRT listener while recording. Stopping outputs restores connections. The discussion identifies socket inheritance in the muxer, with no implicated driver."
+  },
+  {
+    "candidate_id": "feb3550e9a3efd6811b880aa",
+    "source_url": "https://github.com/microsoft/WSL/issues/40732",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "approved",
+    "reason": "The reporter specifies RTX 5090 Laptop GPU, 610.47, Windows 11 23H2 and CUDA 13.3. Repeated allocation failures reportedly precede a host bugcheck. The mechanism is unconfirmed and a later comment describes a different system. No verified fix.",
+    "report": {
+      "provider": "Nvidia",
+      "driver_version": "610.47",
+      "hardware_model": "GeForce RTX 5090 Laptop GPU",
+      "configuration": "Windows 11 23H2, WSL2 kernel 6.18.26.1, CUDA 13.3",
+      "summary": "A user reports a Windows host blue screen and reboot after repeated CUDA out-of-memory errors in WSL2. The cause remains uncertain.",
+      "category": "Bsod",
+      "severity": "High",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/microsoft/WSL/issues/40732",
+      "published_on": "2026-06-06",
+      "resolved": false,
+      "os_family": "Windows11",
+      "cisa_kev": false,
+      "cvss_score": null,
+      "id": "curated-feb3550e9a3efd6811b880aa",
+      "reproduced": false,
+      "is_positive_outcome": false,
+      "corroboration_count": 1
+    }
+  },
+  {
+    "candidate_id": "fb9d84fc3ed2287d2c8430d5",
+    "source_url": "https://github.com/doitsujin/dxvk/issues/5660",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "approved",
+    "reason": "The original identifies RTX 5090, 596.36 and Windows 11 with DXVK 2.7.1. The symptom is excessive brightness, not a crash. Changing the DXVK HDR flag did not help. No confirmed remedy for the original setup.",
+    "report": {
+      "provider": "Nvidia",
+      "driver_version": "596.36",
+      "hardware_model": "RTX 5090",
+      "configuration": "Windows 11, DXVK 2.7.1, Assassin’s Creed IV Black Flag at 4K with 240 FPS patch",
+      "summary": "A user reports overexposed in-game output in Black Flag, GTA IV and Borderlands 2 with DXVK. Screenshots did not show the effect.",
+      "category": "Other",
+      "severity": "Low",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/doitsujin/dxvk/issues/5660",
+      "published_on": "2026-05-29",
+      "resolved": false,
+      "os_family": "Windows11",
+      "cisa_kev": false,
+      "cvss_score": null,
+      "id": "curated-fb9d84fc3ed2287d2c8430d5",
+      "reproduced": false,
+      "is_positive_outcome": false,
+      "corroboration_count": 1
+    }
+  },
+  {
+    "candidate_id": "d940d54252021537737402a4",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/5911719/explorer-exe-crashes-after-last-windows-update",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "Windows 11 Explorer crashes switching poker clients after KB5089573. The system has UHD 770 and an unspecified AMD GPU. Neither installed graphics version nor driver attribution is established."
+  },
+  {
+    "candidate_id": "c07a691c8280b2dbc1ce25d1",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/3931819/is-there-a-way-to-prevent-windows-11-home-automati",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "rejected",
+    "reason": "The Windows 11 Home 24H2 question concerns automatic updates on RX 5500 and Vega 8. The author provides no exact driver version or specific software symptom."
+  }
+]
