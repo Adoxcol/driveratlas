@@ -1,0 +1,189 @@
+[
+  {
+    "candidate_id": "b77ce4c8867bb1f310ecb021",
+    "source_url": "https://github.com/microsoft/WSL/issues/40401",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "approved",
+    "reason": "The host driver and GPU are explicit. The reporter saw allocation failures on WSL2 with 596.36 and also tested 581.80. Gemini correctly notes the virtualization context. Record the observed failure, without attributing the estimated overhead to the driver or claiming a fix.",
+    "report": {
+      "provider": "Nvidia",
+      "driver_version": "596.36",
+      "hardware_model": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+      "configuration": "Windows 11 LTSC 26100.1742, WSL 2.6.3, Ubuntu 22.04, PyTorch and vLLM",
+      "summary": "A user reports CUDA allocation failures loading hybrid Mamba models under WSL2 despite substantial free memory reported by monitoring tools.",
+      "category": "Other",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/microsoft/WSL/issues/40401",
+      "os_family": "Windows11",
+      "severity": "Medium",
+      "resolved": false,
+      "published_on": "2026-05-04"
+    }
+  },
+  {
+    "candidate_id": "a05810d16caa50487ebd2f44",
+    "source_url": "https://github.com/microsoft/WSL/issues/40591",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "rejected",
+    "reason": "Docker Desktop on Debian 13 under WSL2 on Windows build 26200.8457 fails to reach published ports. Disabling mirrored networking helped. No GPU fault or implicated driver version. Agree with Gemini."
+  },
+  {
+    "candidate_id": "44bd66f6802b29073f336237",
+    "source_url": "https://github.com/microsoft/PowerToys/issues/47623",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "approved",
+    "reason": "The reporter lists RTX 4080 SUPER and Windows version 32.0.15.9579, converted to 595.79 using DriverAtlas NVIDIA formatting. Four displays respond to another DDC/CI tool. The issue is limited to Power Display enumeration. Unplugging HDMI only changes which single monitor appears.",
+    "report": {
+      "provider": "Nvidia",
+      "driver_version": "595.79",
+      "hardware_model": "GeForce RTX 4080 SUPER",
+      "configuration": "Windows 11 25H2 build 26200.8246, PowerToys 0.99.1, three Dell U2725QE on DP and Wisecoco on HDMI",
+      "summary": "Power Display reportedly lists only one monitor at a time, although a separate utility can adjust all four.",
+      "category": "MultiMonitor",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/microsoft/PowerToys/issues/47623",
+      "os_family": "Windows11",
+      "severity": "Medium",
+      "resolved": false,
+      "published_on": "2026-05-04"
+    }
+  },
+  {
+    "candidate_id": "0fa29f0e9190436c2af45210",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/5821557/windows-11-25h2-recurring-kernel-security-check-fa",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "approved",
+    "reason": "The March 14 original gives the exact hardware and driver. The May 7 commenter reports a rollback on a separate system with a different update history. No confirmed remedy for the original configuration or established driver cause.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.7084",
+      "hardware_model": "Intel UHD Graphics 770",
+      "configuration": "HP Pro SFF 400 G9, Windows 11 Pro 25H2 build 26200",
+      "summary": "A user reports recurring stop code 0x139 on multiple systems with graphics components in the crash context. The cause is uncertain.",
+      "category": "Bsod",
+      "source_kind": "ForumReport",
+      "source_url": "https://learn.microsoft.com/en-us/answers/questions/5821557/windows-11-25h2-recurring-kernel-security-check-fa",
+      "os_family": "Windows11",
+      "severity": "High",
+      "resolved": false,
+      "published_on": "2026-03-14"
+    }
+  },
+  {
+    "candidate_id": "9d8887a2447c54d31a1878b9",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1468",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "approved",
+    "reason": "The Windows 11 guest fails with Code 43 on 8515 despite reinstall, while bare metal works. The thread confirms downgrade to 8314 and identifies TrueNAS as the host. Intel could not reproduce on Ubuntu. Narrow Gemini's report to this unsupported host configuration.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8515",
+      "hardware_model": "Intel Arc Pro B50",
+      "configuration": "Windows 11 guest, SR-IOV virtual function, TrueNAS Linux KVM host with kernel 6.18",
+      "summary": "A user reports Device Manager Code 43 in a Windows VM after updating. The card worked on bare metal.",
+      "category": "Other",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1468",
+      "os_family": "Windows11",
+      "severity": "Medium",
+      "resolved": false,
+      "published_on": "2026-05-25",
+      "workaround": "The reporter says reverting to the earlier Arc Pro driver ending in 8314 restored operation."
+    }
+  },
+  {
+    "candidate_id": "6433b951c40fec7cde09223f",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1472",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "approved",
+    "reason": "The source specifies B390 and 8801. The discussion reports reproduction on B390 but does not confirm the workaround linked from a different game. Record only the observed rendering issue.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8801",
+      "hardware_model": "Intel Arc B390",
+      "configuration": "Windows 11 25H2, Core Ultra Series 3, The Cosmic Shake, DirectX 11, 1366x768 Ultra",
+      "summary": "A player reports incorrect water rendering in SpongeBob SquarePants: The Cosmic Shake.",
+      "category": "Other",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1472",
+      "os_family": "Windows11",
+      "severity": "Medium",
+      "resolved": false,
+      "published_on": "2026-05-26"
+    }
+  },
+  {
+    "candidate_id": "3c4ad9a9bc292a23d3a0fc59",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1469",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "approved",
+    "reason": "The original identifies B390, 8801 and white water in Jellyfish Fields. A separate commenter reported a vendor-ID workaround without establishing the same configuration. No confirmed remedy for this reporter.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8801",
+      "hardware_model": "Intel Arc B390",
+      "configuration": "Windows 11 25H2, Core Ultra Series 3, Battle for Bikini Bottom Rehydrated, DirectX 11, 1080p Ultra",
+      "summary": "A player reports that water in Jellyfish Fields appears bright white instead of blue.",
+      "category": "Other",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1469",
+      "os_family": "Windows11",
+      "severity": "Medium",
+      "resolved": false,
+      "published_on": "2026-05-25"
+    }
+  },
+  {
+    "candidate_id": "7d1fc4413ce4b7e5af31d767",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1457",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "approved",
+    "reason": "The original supplies the exact handheld, driver, OS and VRR behavior. The reporter says 55 or 65 FPS was smooth. The proposed explanation involving low frame-rate compensation remains unverified.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8801",
+      "hardware_model": "MSI Claw 8 AI+",
+      "configuration": "Windows 11 25H2, internal display, VRR enabled, Days Gone capped at 60 FPS",
+      "summary": "A user reports stutter and fluctuating display refresh rates near 60 FPS on the handheld.",
+      "category": "Stuttering",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1457",
+      "os_family": "Windows11",
+      "severity": "Medium",
+      "resolved": false,
+      "published_on": "2026-05-16",
+      "workaround": "The reporter observed smooth VRR at approximately 55 or 65 FPS."
+    }
+  },
+  {
+    "candidate_id": "cd3e84fd02ba55f26d575126",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1476",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "approved",
+    "reason": "The original names B580 and 8824. The comparison isolates the reported XeFG and driver VSync combination. Later testing on 8826 showed a smaller impact. Keep the original version and avoid generalizing to all games.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8824",
+      "hardware_model": "Intel Arc B580",
+      "configuration": "Windows 11 25H2, Ryzen 5600, Clair Obscur: Expedition 33, DirectX 12, 1440p borderless",
+      "summary": "A player reports reduced GPU utilization and frame rate with XeFG and driver VSync enabled together.",
+      "category": "FpsRegression",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1476",
+      "os_family": "Windows11",
+      "severity": "Medium",
+      "resolved": false,
+      "published_on": "2026-05-27",
+      "workaround": "The reporter did not observe the issue with XeFG disabled."
+    }
+  }
+]
