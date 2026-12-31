@@ -1,0 +1,78 @@
+[
+  {
+    "candidate_id": "0a11b6eed5d4441b865e881e",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/13672",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "approved",
+    "reason": "Windows 11 Pro build 26200 with RTX 5070 Ti and OBS 32.1.2. The reported Windows version 32.0.16.1062 converts to 610.62 under DriverAtlas NVIDIA formatting. The reporter confirmed eight decoder threads helped. The thread points to surface allocation in OBS and FFmpeg, with no confirmed driver defect.",
+    "report": {
+      "provider": "Nvidia",
+      "driver_version": "610.62",
+      "hardware_model": "GeForce RTX 5070 Ti",
+      "configuration": "Windows 11 Pro build 26200, Core Ultra 7 265K, OBS 32.1.2 Media Sources",
+      "summary": "A user reports NVDEC initialization failures and silent software fallback in OBS with hardware decoding enabled.",
+      "workaround": "The reporter confirmed that setting threads=8 in the source FFmpeg options allowed hardware decoding.",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/obsproject/obs-studio/issues/13672",
+      "published_on": "2026-07-19",
+      "category": "Other",
+      "severity": "Low",
+      "resolved": false,
+      "os_family": "Windows11"
+    }
+  },
+  {
+    "candidate_id": "d5e9b8d1e9a35fd9074acecb",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/13670",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "RX 9070 XT on Windows 11 remains overloaded during OBS encoding after 4K playback stops. Stopping encoding reportedly restores operation. Adrenalin 26.6.4 is a package label without an exact installed version."
+  },
+  {
+    "candidate_id": "c67ff4b3229e4b587f53eb74",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/13625",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "rejected",
+    "reason": "Windows 11 OBS captures microphone but no desktop audio. The reporter cites Adrenalin 26.6.4 and unsuccessful reinstalls. No specific audio device or installed driver is identified. Gemini's crash description is inaccurate."
+  },
+  {
+    "candidate_id": "eff5239c0ebcd4b2982eafaa",
+    "source_url": "https://github.com/microsoft/WSL/issues/40988",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "rejected",
+    "reason": "Windows build 26200.8655 with RX 9070 XT and ROCm 7.2 lacks container GPU device mapping in wslc. The later driver version belongs to a different WSL configuration. No specific Windows driver fault established."
+  },
+  {
+    "candidate_id": "5c2f21f4c126109885d53214",
+    "source_url": "https://github.com/microsoft/WSL/issues/41062",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "approved",
+    "reason": "The original confirms RTX 5090 Laptop GPU, 610.74, Windows 11 24H2 and Ubuntu WSL2. GPU access fails after terminating CUDA builds while Windows access remains operational. The reporter describes a host restart as recovery, with no confirmed underlying cause.",
+    "report": {
+      "provider": "Nvidia",
+      "driver_version": "610.74",
+      "hardware_model": "GeForce RTX 5090 Laptop GPU",
+      "configuration": "Windows 11 24H2, Ubuntu WSL2 kernel 6.6.87.2, CUDA compilation",
+      "summary": "A user reports persistent WSL2 GPU access failures with error -75 after terminating CUDA builds. Windows-side GPU access continued to work.",
+      "category": "Other",
+      "severity": "Medium",
+      "workaround": "The reporter describes restarting the Windows host to restore WSL2 access.",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/microsoft/WSL/issues/41062",
+      "published_on": "2026-07-12",
+      "resolved": false,
+      "os_family": "Windows11",
+      "cisa_kev": false,
+      "cvss_score": null,
+      "id": "curated-5c2f21f4c126109885d53214",
+      "reproduced": false,
+      "is_positive_outcome": false,
+      "corroboration_count": 1
+    }
+  }
+]
