@@ -1,0 +1,62 @@
+[
+  {
+    "candidate_id": "3602d3ad41c654297fea6bda",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/13568",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "Windows 11 25H2 OBS Tibia capture shows black output while Streamlabs works. The reporter lists RX 580 2048SP and 31.0.21925.1001, but the OBS log identifies Microsoft Basic Render Driver. The active adapter is unclear."
+  },
+  {
+    "candidate_id": "3d9f636bd584b557b4eebd96",
+    "source_url": "https://github.com/godotengine/godot/issues/120409",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "rejected",
+    "reason": "Windows 10 GeForce 920M on 425.31 crashes in Godot 4.7 Forward+ but Compatibility works. The reporter confirms the engine change in PR 121633 stopped the failure. No driver-specific issue established."
+  },
+  {
+    "candidate_id": "581f0e57ad66ca5aaaa873fe",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1488",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "approved",
+    "reason": "The A380 report on Windows 10 22H2 lists 8826 and the crash log confirms that module version. H.264 and HEVC show corruption while AV1 crashes. Gemini's gaming category is inaccurate. Later tests on other GPUs and versions do not establish a fix for this configuration.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8826",
+      "hardware_model": "Arc A380",
+      "configuration": "Windows 10 22H2, Ryzen 7 5700G, FFmpeg 8.1, Vulkan Video decoding",
+      "summary": "A user reports corrupted H.264 and HEVC frames and an AV1 decoding crash in igvkMedia64.dll during FFmpeg Vulkan acceleration.",
+      "category": "Other",
+      "severity": "Medium",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1488",
+      "published_on": "2026-06-09",
+      "resolved": false,
+      "os_family": "Windows10",
+      "cisa_kev": false,
+      "cvss_score": null,
+      "id": "curated-581f0e57ad66ca5aaaa873fe",
+      "reproduced": false,
+      "is_positive_outcome": false,
+      "corroboration_count": 1
+    }
+  },
+  {
+    "candidate_id": "583ad7c9152222d86bb8d0a0",
+    "source_url": "https://github.com/microsoft/WSL/issues/40842",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "rejected",
+    "reason": "Windows OpenVINO works with Intel AI Boost. The request concerns unavailable NPU access in WSL2 containers. A host bridge works, but no Windows driver failure is identified."
+  },
+  {
+    "candidate_id": "164489fc472204c9ef2ad97e",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/5916176/windows-11-version-25h2-player-crashes-out-of-mine",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "Minecraft Bedrock crashes only in Realms on Windows 11 25H2 build 26200.8457. NVIDIA updates and rollbacks did not resolve it. The source lacks an exact GPU and installed driver version."
+  }
+]
