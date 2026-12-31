@@ -1,0 +1,10 @@
+[
+  {
+    "candidate_id": "fc918a7dc42e3204955b8637",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/13606",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "rejected",
+    "reason": "The OBS thread reports flicker and ghosting in recording and preview on Bazzite Linux with KDE Wayland, RTX 5070 and NVIDIA 610.43.02. Safe mode reportedly reduced ghosting. A comment suggests changing OpenGL flipping, but no Windows driver outcome is documented. Agree with Gemini on platform exclusion."
+  }
+]
