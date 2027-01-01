@@ -1,0 +1,108 @@
+[
+  {
+    "candidate_id": "d99a1df4008290e84c4f0538",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/13685",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "approved",
+    "reason": "The original dual-GPU report lacks an exact version. A separate July 22 commenter explicitly reports RTX 2070 and 552.22 in this Windows 11 OBS 32.2.0 thread. Staff cite an outdated-driver test and a 570 minimum. Keep the comment separate from the original setup and claim no confirmed fix.",
+    "report": {
+      "provider": "Nvidia",
+      "driver_version": "552.22",
+      "hardware_model": "GeForce RTX 2070",
+      "configuration": "OBS Studio 32.2.0, NVENC profiles, Windows 11 thread",
+      "summary": "A commenter reports that existing NVENC profiles stopped working. OBS staff identified an outdated-driver error in the log.",
+      "category": "Other",
+      "severity": "Medium",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/obsproject/obs-studio/issues/13685",
+      "published_on": "2026-07-22",
+      "resolved": false
+    }
+  },
+  {
+    "candidate_id": "64a7859c404f4b7ef9bfd429",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/13746",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "Scheduled YouTube broadcasts close OBS 32.2.1 on Windows 11. The Qt module version is not an NVIDIA driver version. No exact GPU and version pair or effective workaround."
+  },
+  {
+    "candidate_id": "7e86f71d84ca9d59ed62c133",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/13719",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "deferred",
+    "reason": "Windows 10 22H2 RTX 5090 OBS automatic capture omits generated frames. Manual Windows Graphics Capture works. No installed NVIDIA driver version is given."
+  },
+  {
+    "candidate_id": "7a80bf7bc440407de9d1ec5b",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/13723",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "approved",
+    "reason": "The Windows 11 25H2 RX 6600 report identifies 32.0.21045.1000. Gemini incorrectly describes a crash. The stream disconnects after IVS rejects the video. The reporter confirms software encoding works. The proposed OBS timestamp explanation remains a hypothesis.",
+    "report": {
+      "provider": "Amd",
+      "driver_version": "32.0.21045.1000",
+      "hardware_model": "Radeon RX 6600",
+      "configuration": "Windows 11 25H2 build 26200.8875, OBS 32.2.1, AMF H.264 Multitrack Video, Amazon IVS",
+      "summary": "A user reports Amazon IVS disconnecting an OBS stream with B_FRAME_PRESENT despite B-frames being disabled in the encoder configuration.",
+      "category": "Other",
+      "severity": "Medium",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/obsproject/obs-studio/issues/13723",
+      "published_on": "2026-07-31",
+      "resolved": false,
+      "os_family": "Windows11",
+      "cisa_kev": false,
+      "cvss_score": null,
+      "id": "curated-7a80bf7bc440407de9d1ec5b",
+      "reproduced": false,
+      "is_positive_outcome": false,
+      "corroboration_count": 1,
+      "workaround": "The reporter maintained the connection by switching to obs_x264 software encoding."
+    }
+  },
+  {
+    "candidate_id": "5e6338015c95ad9148d1f4eb",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/13689",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "rejected",
+    "reason": "Windows 11 OBS 32.2.0 dual RTX 3050 and GTX 1050 Ti report repeats issue 13685. The original reporter describes reverting OBS to 32.1.2 but gives no exact installed driver."
+  },
+  {
+    "candidate_id": "70fac77e0d15ecc80ef7a2a7",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/13690",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "rejected",
+    "reason": "Repeated Windows 11 NVENC availability complaint on the same RTX 3050 and GTX 1050 Ti setup. No exact installed driver or separate outcome."
+  },
+  {
+    "candidate_id": "56b73c159e95d005a4e05016",
+    "source_url": "https://github.com/doitsujin/dxvk/issues/5813",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "deferred",
+    "reason": "Windows 11 25H2 RX 9070 XT Assassin's Creed Origins crashes vary by DXVK version. The reporter says DXVK 2.6.0 worked. Adrenalin 26.6.1 does not establish the installed Windows version."
+  },
+  {
+    "candidate_id": "5bccec29cb98ee5add5f30e3",
+    "source_url": "https://github.com/doitsujin/dxvk/issues/5807",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "Windows 11 Tron 2.0 swapchain failure varies with compatibility mode. Vista and XP modes reportedly avoid it. The chipset package and Vulkan version do not identify the display driver or specific integrated GPU."
+  },
+  {
+    "candidate_id": "d36213407c6590b480f1d9ef",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/5954150/windows-11-wifi-adapter-keeps-crashing",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "Windows 11 WiFi failures require network reset and restart. The RTX 4060 and UHD graphics are unrelated to the reported adapter. No exact WiFi model and driver version are given."
+  }
+]
