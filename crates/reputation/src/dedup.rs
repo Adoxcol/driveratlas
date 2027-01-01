@@ -26,6 +26,7 @@ pub fn deduplicate_reports(reports: &[EvidenceReport]) -> Vec<EvidenceReport> {
 
     for r in reports {
         let key = (
+            r.scoring_machine(),
             r.driver_version.trim().to_ascii_lowercase(),
             r.category,
             normalize_fingerprint(&r.summary),

@@ -50,6 +50,8 @@ Health and reputation queries are public. To enable report submission and text i
 
 Reports stored before write authentication was introduced remain in SQLite and are excluded from reputation scores. Review their sources and resubmit the reports you can verify through the authenticated API.
 
+For independently verified machine tests, submit each reviewed outcome through the authenticated `/v1/reports` endpoint as `VerifiedTelemetry` or `ReproducedBug`. Assign each physical machine a random 128-bit ID encoded as 32 hex digits in `machine_id`. Reuse it across retests, even if the source link changes. Keep the mapping private and avoid serial numbers or device instance IDs. Leave `id` empty for automatic report IDs. Include `hardware_vendor_id`, `hardware_device_id`, and the numeric Windows `os_build`. Use `configuration` for test notes and structured fields for applicability. A shared source can cover multiple machines, but each machine contributes once per driver version and matching profile. Reports without a machine ID retain the original source-based rule. Community posts and unreviewed feedback remain excluded from scoring.
+
 Use PowerShell 7 to dry-run a vendor advisory manifest. The script validates the batch and prints each record's ID, version, and source. To import, set the same curator token in the importing shell and target the server's private write endpoint.
 
 ```powershell

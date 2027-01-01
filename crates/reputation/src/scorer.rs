@@ -44,6 +44,7 @@ pub fn assess_driver(
     let mut sentiment = DimAccumulator::default();
 
     let mut n_eff = 0.0f32;
+    let mut scored_machines = HashSet::new();
     let mut scored_sources = HashSet::new();
     let mut critical_issues = 0usize;
     let mut unpatched_critical_cve = false;
@@ -92,10 +93,16 @@ pub fn assess_driver(
 
         let source = c.source_url.split('#').next().unwrap_or_default().trim_end_matches('/');
         if !relevant || c.resolved || !c.source_kind.is_stability_evidence() || c.id.starts_with("ext-")
-            || !scored_sources.insert(source)
         {
             continue;
         }
+        // A shared test document may cover many machines. Older reports have
+        // only a source URL, so retain their original independence rule.
+        let independent = match c.scoring_machine() {
+            Some(machine) => scored_machines.insert(machine),
+            None => c.machine_id.is_none() && scored_sources.insert(source),
+        };
+        if !independent { continue; }
         let recency_decay = (-0.005 * (c.report_age_days as f32)).exp();
         let w = (c.source_kind.credibility_weight() * recency_decay).max(0.05);
         n_eff += w;
@@ -153,7 +160,7 @@ pub fn assess_driver(
     let evidence_total = evidence_links.len();
     evidence_links.truncate(8);
 
-    let independent_reports = scored_sources.len();
+    let independent_reports = scored_sources.len() + scored_machines.len();
     let confidence = if n_eff < 3.0 {
         EvidenceConfidence::None
     } else if n_eff < MIN_EFFECTIVE_SAMPLE_SIZE || independent_reports < MIN_INDEPENDENT_CLUSTERS {
@@ -305,7 +312,11 @@ fn evidence_scope(report: &EvidenceReport, profile: &HardwareProfile) -> (Applic
     }
     if let Some(configuration) = &report.configuration {
         labels.push(configuration.clone());
-        checks.push(None);
+        // For machine outcomes this describes the test. Applicability uses
+        // the structured hardware and OS fields checked above.
+        if report.scoring_machine().is_none() {
+            checks.push(None);
+        }
     }
 
     let applicability = if checks.contains(&Some(false)) {
@@ -335,6 +346,7 @@ mod tests {
     ) -> EvidenceReport {
         EvidenceReport {
             id: id.to_string(),
+            machine_id: None,
             driver_version: "566.36".to_string(),
             provider: ProviderId::Nvidia,
             hardware_vendor_id: None,
@@ -466,6 +478,52 @@ mod tests {
         other_revision.hardware_revision = Some("CF".into());
         assert_ne!(id, other_revision.content_id("rpt"));
         assert_eq!(deduplicate_reports(&[advisory, other_revision]).len(), 2);
+    }
+
+    #[test]
+    fn verified_machines_count_once_even_with_shared_test_notes() {
+        let mut reports = Vec::new();
+        let mut profile = HardwareProfile::default();
+        profile.vendor_id = Some("10DE".into());
+        profile.device_id = Some("2786".into());
+        profile.os_build = Some("26100".into());
+        for i in 0..15 {
+            let mut report = make_report(
+                "", SourceKind::VerifiedTelemetry, IssueCategory::PositiveOutcome,
+                IssueSeverity::Info, true, "Test passed",
+            );
+            report.machine_id = Some(format!("{i:032x}"));
+            report.hardware_vendor_id = profile.vendor_id.clone();
+            report.hardware_device_id = profile.device_id.clone();
+            report.os_build = profile.os_build.clone();
+            report.configuration = Some("One hour of playback".into());
+            report.report_age_days = 0;
+            report.id = report.content_id("rpt");
+            reports.push(report);
+        }
+        let score = |profile: &HardwareProfile| assess_driver(
+            ProviderId::Nvidia, "566.36", &reports, profile, RecommendationChannel::Stable,
+        );
+        let result = score(&profile);
+        assert_eq!(result.global.independent_reports, 15);
+        assert!(result.global.score.is_some());
+        assert_eq!(result.evidence_total, 15);
+        profile.os_build = Some("19045".into());
+        assert_eq!(score(&profile).global.independent_reports, 0);
+        profile.os_build = Some("26100".into());
+        profile.device_id = Some("1234".into());
+        assert_eq!(score(&profile).global.independent_reports, 0);
+        profile.device_id = Some("2786".into());
+        let mut repeat = reports.pop().unwrap();
+        repeat.machine_id = reports[10].machine_id.as_ref().map(|id| id.to_ascii_uppercase());
+        repeat.source_url = "https://source.example/retest".into();
+        repeat.summary = "Second test passed".into();
+        reports.push(repeat);
+        let result = assess_driver(
+            ProviderId::Nvidia, "566.36", &reports, &profile, RecommendationChannel::Stable,
+        );
+        assert_eq!(result.global.independent_reports, 14);
+        assert_eq!(result.global.score, None);
     }
 
     #[test]

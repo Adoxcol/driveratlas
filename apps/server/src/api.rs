@@ -172,6 +172,10 @@ async fn submit_report_handler(
     }
 
     report.summary = sanitize_untrusted_text(&report.summary, 280);
+    if report.machine_id.is_some() && report.scoring_machine().is_none() {
+        return Err((StatusCode::BAD_REQUEST,
+            "machine_id requires verified evidence, 32 hex digits, vendor and device IDs, and a numeric Windows build".into()));
+    }
     if report.summary.is_empty() {
         return Err((StatusCode::BAD_REQUEST, "summary cannot be empty".to_string()));
     }
@@ -381,6 +385,7 @@ mod tests {
         for i in 0..20 {
             let report = EvidenceReport {
                 id: format!("tel-{i}"),
+                machine_id: None,
                 driver_version: "566.36".to_string(),
                 provider: ProviderId::Nvidia,
                 hardware_vendor_id: Some("10DE".to_string()),

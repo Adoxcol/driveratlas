@@ -109,6 +109,7 @@ pub fn extract_signals_from_text(
 
         let mut report = EvidenceReport {
             id: String::new(),
+            machine_id: None,
             driver_version: driver_version.trim().to_string(),
             provider,
             hardware_vendor_id: None,

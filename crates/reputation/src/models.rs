@@ -103,6 +103,9 @@ impl IssueSeverity {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EvidenceReport {
     pub id: String,
+    /// Curator-assigned, random per-machine identifier. Never returned in public evidence links.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine_id: Option<String>,
     pub driver_version: String,
     pub provider: ProviderId,
     pub hardware_vendor_id: Option<String>,
@@ -135,6 +138,16 @@ pub struct EvidenceReport {
 }
 
 impl EvidenceReport {
+    pub fn scoring_machine(&self) -> Option<String> {
+        self.machine_id.as_ref().filter(|id| {
+            self.source_kind.is_stability_evidence()
+                && id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
+                && self.hardware_vendor_id.as_deref().is_some_and(|v| !v.trim().is_empty())
+                && self.hardware_device_id.as_deref().is_some_and(|v| !v.trim().is_empty())
+                && self.os_build.as_deref().is_some_and(|v| v.parse::<u32>().is_ok())
+        }).map(|id| id.to_ascii_lowercase())
+    }
+
     /// Derives a stable ID from the report's identifying content.
     ///
     /// Re-submitting the same evidence yields the same ID (an idempotent upsert),
@@ -174,6 +187,10 @@ impl EvidenceReport {
         if let Some(revision) = &self.hardware_revision {
             hasher.update(b"hardware_revision");
             hasher.update(revision.to_ascii_uppercase().as_bytes());
+        }
+        if let Some(machine) = self.scoring_machine() {
+            hasher.update(b"machine_id");
+            hasher.update(machine.as_bytes());
         }
         let digest = hasher.finalize();
         let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
