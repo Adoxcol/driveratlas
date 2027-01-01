@@ -1,0 +1,77 @@
+[
+  {
+    "candidate_id": "787d8288aa83e419fabb2064",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1525",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "approved",
+    "reason": "The post explicitly identifies B580, 8864 and Windows 11 24H2 IoT LTSC. The reporter observed zero RPM near 90°C and throttling after extended use. Restart helped temporarily. The later 9261 test was encouraging but does not prove a permanent fix.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8864",
+      "hardware_model": "Intel Arc B580",
+      "configuration": "Windows 11 24H2 IoT LTSC, Ryzen 5800XT, Intel Graphics Software custom fan curve with fan stop below 50°C",
+      "summary": "A user reports intermittent zero fan speed and throttling near 90°C when starting a game after hours of use.",
+      "workaround": "The reporter says restarting temporarily restored fan operation.",
+      "category": "Other",
+      "severity": "High",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1525",
+      "published_on": "2026-08-06",
+      "resolved": false,
+      "os_family": "Windows11"
+    }
+  },
+  {
+    "candidate_id": "5c20dda1d37a3db1f71064d2",
+    "source_url": "https://github.com/microsoft/PowerToys/issues/49675",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "rejected",
+    "reason": "PowerToys 0.100.2 shows removed monitors after AMD cleanup and reinstall. The post provides no GPU model, Windows build or driver version. No driver fault or effective remedy is demonstrated."
+  },
+  {
+    "candidate_id": "9604c0bdd57514242130ec84",
+    "source_url": "https://github.com/doitsujin/dxvk/issues/5836",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "rejected",
+    "reason": "The Spec Ops symptoms occurred on CachyOS. The Windows 10 comparison worked normally. Capping FPS helped Linux NPC behavior, not a Windows driver problem."
+  },
+  {
+    "candidate_id": "c05ec4981c91d120a258efbb",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1526",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "rejected",
+    "reason": "B580 on 8864 with Windows 11 24H2 IoT LTSC showed higher CPU package power while PresentMon ran. The reporter later saw normal idle power with the same bundled PresentMon 2.5.1. The thread does not establish a graphics driver defect or specific fix."
+  },
+  {
+    "candidate_id": "a425e0404815ab030faf0328",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1529",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "approved",
+    "reason": "The source identifies B390, 8864 and Windows 11 25H2. Gemini omitted the missing textures and pop-in. A later lab test on another version did not reproduce the issue, and the reporter did not confirm a fix. Game-side causes remain possible.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8864",
+      "hardware_model": "Arc B390",
+      "configuration": "Windows 11 25H2, Forza Motorsport, DirectX 12, fullscreen 1920x1200, high textures",
+      "summary": "A player reports missing textures and pronounced pop-in on tracks in Forza Motorsport. The cause is unconfirmed.",
+      "category": "Other",
+      "severity": "Medium",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1529",
+      "published_on": "2026-08-08",
+      "resolved": false,
+      "os_family": "Windows11",
+      "cisa_kev": false,
+      "cvss_score": null,
+      "id": "curated-a425e0404815ab030faf0328",
+      "reproduced": false,
+      "is_positive_outcome": false,
+      "corroboration_count": 1
+    }
+  }
+]
