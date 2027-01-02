@@ -1,0 +1,224 @@
+[
+  {
+    "candidate_id": "2ce152aff3120d6ae86d674f",
+    "source_url": "https://github.com/obsproject/obs-studio/issues/13888",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "rejected",
+    "reason": "OBS 31.1.1 on Windows 11 reports a dangling vertex buffer in libobs after plugin cleanup. The author describes driver-independent behavior without a specific model or version."
+  },
+  {
+    "candidate_id": "7fd681df8fac3cb485760958",
+    "source_url": "https://github.com/godotengine/godot/issues/123432",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "approved",
+    "reason": "The RX 6600 XT report gives 9003 and build 26200. The freeze occurs during editor stop or reload, across multiple driver versions. The author confirmed Vulkan works on the same project.",
+    "report": {
+      "provider": "Amd",
+      "driver_version": "32.0.21045.9003",
+      "hardware_model": "Radeon RX 6600 XT",
+      "configuration": "Godot 4.7, Windows 11 build 26200, D3D12 Forward+, fullscreen editor play",
+      "summary": "A user reports freezes and occasional DXGI_ERROR_DEVICE_RESET on stopping or reloading a scene.",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/godotengine/godot/issues/123432",
+      "published_on": "2026-09-11",
+      "os_family": "Windows11",
+      "category": "Other",
+      "severity": "Medium",
+      "resolved": false,
+      "workaround": "The reporter observed stable operation with Vulkan."
+    }
+  },
+  {
+    "candidate_id": "22689dfab3269f45c212f40f",
+    "source_url": "https://github.com/godotengine/godot/issues/122671",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "approved",
+    "reason": "Use the separate RX 5500 XT follow-up, not the initial RX 5600 XT account. The follow-up identifies 5002 and two D3D12 hangs with device removal diagnostics. No confirmed remedy for that setup.",
+    "report": {
+      "provider": "Amd",
+      "driver_version": "32.0.21045.5002",
+      "hardware_model": "Radeon RX 5500 XT",
+      "configuration": "Windows 11 Pro build 26200, Godot 4.7 Forward+, D3D12, fullscreen",
+      "summary": "A commenter reports two GPU hangs during the opaque rendering pass with DXGI_ERROR_DEVICE_HUNG.",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/godotengine/godot/issues/122671",
+      "published_on": "2026-08-20",
+      "os_family": "Windows11",
+      "category": "Other",
+      "severity": "Medium",
+      "resolved": false
+    }
+  },
+  {
+    "candidate_id": "28503612f9d492a869b0e619",
+    "source_url": "https://forums.developer.nvidia.com/t/cudamallocmanaged-is-13x-slower-than-cudamalloc-on-windows-heres-what-i-found/383581",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "reject",
+    "status": "rejected",
+    "reason": "GTX 1650 CUDA memory bandwidth comparison on Windows describes differences between allocation methods without an installed driver version or stability failure."
+  },
+  {
+    "candidate_id": "3f931b80d7de71acb691ff20",
+    "source_url": "https://forums.developer.nvidia.com/t/cuda-13-4-1-nvcc-13-4-59-rejects-complete-visual-studio-build-tools-2026-with-host-compiler-targets-unsupported-os/383253",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "rejected",
+    "reason": "RTX 5070 Ti 616.92 on Windows 11 build 26200.9445 fails during host compiler checks in CUDA 13.4.1. The issue is toolchain compatibility, with no demonstrated display driver failure."
+  },
+  {
+    "candidate_id": "d485bf397309a5697766e0d6",
+    "source_url": "https://forums.developer.nvidia.com/t/cuda-setup-and-installation/382077",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "WSL2 CUDA workload failures reportedly ceased after rollback from 576.80 to 572.83. The dual GPUs are unnamed and the Windows build is absent."
+  },
+  {
+    "candidate_id": "41f370496f74da11d781ac5d",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1546",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "approved",
+    "reason": "The original lists Acer Nitro B580 OC and 8992, with sleep preceding a lock-screen freeze. Safe mode removal and rollback helped. Later reports on 9261 conflict, so no confirmed permanent fix.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8992",
+      "hardware_model": "Acer Nitro Intel Arc B580 OC 12GB",
+      "configuration": "Windows 11 25H2, Ryzen 5 5600G, single HDMI display",
+      "summary": "A user reports a frozen lock screen at startup after using sleep mode.",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1546",
+      "published_on": "2026-09-04",
+      "os_family": "Windows11",
+      "category": "Other",
+      "severity": "High",
+      "resolved": false,
+      "workaround": "The reporter describes removing the driver in Safe Mode and reverting to 32.0.101.8801."
+    }
+  },
+  {
+    "candidate_id": "d15c4df4fa5a0fef125a70f9",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1557",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "Windows 11 25H2 Star Wars Outlaws XeSS noise is reported across B580, A770 and RX 5700 XT. The source does not clearly pair each test with the listed 8993 driver. No confirmed fix."
+  },
+  {
+    "candidate_id": "b946fbd1e608bee1a08923a5",
+    "source_url": "https://github.com/microsoft/WSL/issues/41525",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "approved",
+    "reason": "The original Windows 10 RTX A2000 report identifies 32.0.15.8270, equivalent to 582.70. The crash occurs in dxgmms2 during WSL GPU allocation. Later mitigations involve other configurations. No confirmed driver cause.",
+    "report": {
+      "provider": "Nvidia",
+      "driver_version": "582.70",
+      "hardware_model": "RTX A2000 12GB",
+      "configuration": "Windows 10 22H2 builds 19045.7663 and 19045.7548, WSL 2.7.12.0, Hyper-V",
+      "summary": "A user reports repeated 0x7E blue screens in dxgmms2.sys during GPU allocation for WSL2.",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/microsoft/WSL/issues/41525",
+      "published_on": "2026-09-04",
+      "os_family": "Windows10",
+      "category": "Bsod",
+      "severity": "High",
+      "resolved": false
+    }
+  },
+  {
+    "candidate_id": "539a26d76b63f2d49be59e19",
+    "source_url": "https://github.com/microsoft/WSL/issues/41473",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "Windows 11 build 26200.9168 WSL startup fails during ConfigureGpu. Disabling GPU support reportedly allows startup. The PCI identifier alone does not establish the installed driver version."
+  },
+  {
+    "candidate_id": "a30e5494e8160a25a9f6e884",
+    "source_url": "https://learn.microsoft.com/en-us/answers/questions/5976935/how-to-fix-error-207-amd-software-installation-com",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "insufficient_evidence",
+    "status": "deferred",
+    "reason": "AMD Error 207 followed application crashes and a software mismatch. No exact Radeon model or installed driver is specified. Suggested fixes lack confirmation."
+  },
+  {
+    "candidate_id": "8e353b35bb0d900997c3c873",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1556",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "approved",
+    "reason": "The B70 user reports full fan speed after inference despite low temperatures. Remote Desktop login restored normal speed. A later update reportedly helped, but the replacement version is unspecified.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8805",
+      "hardware_model": "Intel Arc Pro B70",
+      "configuration": "Windows 11 24H2, llama.cpp SYCL, custom fan curve",
+      "summary": "A user reports the fan staying at full speed after inference ended, even at 25°C.",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1556",
+      "published_on": "2026-09-16",
+      "os_family": "Windows11",
+      "category": "Other",
+      "severity": "Medium",
+      "resolved": false,
+      "workaround": "The reporter says a Remote Desktop login immediately reduced fan speed."
+    }
+  },
+  {
+    "candidate_id": "a9e862ee0a429fb45471db9a",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1551",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "rejected",
+    "reason": "Arc 130V driver 8991 on Windows 11 25H2 reportedly crashes at Magpie launch. The maintainer found installation or resource problems and could not reproduce the crash. No driver-specific failure established."
+  },
+  {
+    "candidate_id": "8c3d038c0402a768b17d3a40",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1554",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "approved",
+    "reason": "The original WGL test specifies 8826 and build 26200. The concurrent texture access is unsynchronized. Later testing on a different processor and driver does not establish a fix for this system.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8826",
+      "hardware_model": "Intel Arc Graphics integrated",
+      "configuration": "Windows 11 Enterprise build 26200, Core Ultra 7 255U, OpenGL 4.6 WGL shared contexts",
+      "summary": "A developer reports a crash during unsynchronized access to a shared texture from two threads.",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1554",
+      "published_on": "2026-09-12",
+      "os_family": "Windows11",
+      "category": "Other",
+      "severity": "Medium",
+      "resolved": false
+    }
+  },
+  {
+    "candidate_id": "d4ff25c449b74e4a6312f747",
+    "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1530",
+    "gemini_model": "gemini-3.5-flash-lite",
+    "gemini_recommendation": "recommend_review",
+    "status": "approved",
+    "reason": "The original describes visual glitches rather than a crash. The reporter confirms Vulkan avoids them and later reports success on 9261. Keep the 8864 observation separate.",
+    "report": {
+      "provider": "Intel",
+      "driver_version": "32.0.101.8864",
+      "hardware_model": "Intel Arc B580",
+      "configuration": "Windows 11 24H2, Counter-Strike 2, DirectX 11",
+      "summary": "A player reports visual glitches on hand and foot models in Counter-Strike 2.",
+      "source_kind": "ForumReport",
+      "source_url": "https://github.com/IGCIT/Intel-GPU-Community-Issue-Tracker-IGCIT/issues/1530",
+      "published_on": "2026-08-11",
+      "os_family": "Windows11",
+      "category": "Other",
+      "severity": "Medium",
+      "resolved": false,
+      "workaround": "The reporter did not see the issue using the -vulkan launch option."
+    }
+  }
+]
